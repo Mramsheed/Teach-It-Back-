@@ -1,0 +1,6 @@
+{
+  "name": "Teach It Back",
+  "description": "An interactive study studio where you teach a curious younger student, backed by lesson-grounded feedback and live voice transcription.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

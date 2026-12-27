@@ -1,0 +1,299 @@
+import { useState } from 'react';
+import {
+  AlertCircle,
+  BookOpen,
+  Check,
+  CheckCircle2,
+  Copy,
+  Printer,
+  RefreshCw,
+} from 'lucide-react';
+import { LessonConfig, TeachingReport } from '../types';
+
+interface ReportViewProps {
+  lesson: LessonConfig;
+  report: TeachingReport;
+  questionsCompleted: number;
+  durationSeconds?: number;
+  coveredCount?: number;
+  syncedToCloud?: boolean;
+  onPracticeAgain: () => void;
+  onEditLesson: () => void;
+  onBackToSession: () => void;
+}
+
+export function ReportView({
+  lesson,
+  report,
+  questionsCompleted,
+  durationSeconds,
+  coveredCount,
+  syncedToCloud,
+  onPracticeAgain,
+  onEditLesson,
+  onBackToSession,
+}: ReportViewProps) {
+  const [copied, setCopied] = useState(false);
+
+  const scorePercent = Math.max(0, Math.min(100, (report.score / 10) * 100));
+  const scoreLabel =
+    report.score >= 8
+      ? 'Strong mastery'
+      : report.score >= 5
+        ? 'Solid foundation'
+        : 'Needs another pass';
+
+  const handleCopy = async () => {
+    const lines = [
+      `Teach It Back Report — ${lesson.topic} (Class ${lesson.studentClass} · ${lesson.subject})`,
+      `Score: ${report.score}/10 (${scoreLabel})`,
+      '',
+      report.summary,
+      '',
+      'What you explained well:',
+      ...report.explainedWell.map((item) => `- ${item.point}: ${item.evidence}`),
+      '',
+      'What was wrong or missing:',
+      ...report.wrongOrMissing.map(
+        (item) =>
+          `- [${item.issue}] ${item.point}: ${item.detail}${
+            item.lessonQuote ? ` (Lesson: "${item.lessonQuote}")` : ''
+          }`
+      ),
+      '',
+      'What to revise:',
+      ...report.toRevise.map((item) => `- ${item.topic}: ${item.tip}`),
+    ];
+
+    try {
+      await navigator.clipboard.writeText(lines.join('\n'));
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+        {/* Top Score Summary */}
+        <section className="flex flex-col gap-6 border-b border-slate-200 p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
+          <div className="max-w-xl">
+            <p className="text-xs font-medium text-slate-500">
+              Class {lesson.studentClass || '—'} · {lesson.subject || '—'} ·{' '}
+              {lesson.topic} · {questionsCompleted} questions
+              {typeof durationSeconds === 'number' && durationSeconds > 0
+                ? ` · ${Math.floor(durationSeconds / 60)}m ${durationSeconds % 60}s`
+                : ''}
+              {typeof coveredCount === 'number' && coveredCount > 0
+                ? ` · ${coveredCount} concepts covered`
+                : ''}
+              {syncedToCloud ? ' · Synced to cloud' : ' · Saved locally'}
+            </p>
+            <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-slate-900">
+              Teaching report
+            </h1>
+            <p className="mt-3 text-base leading-relaxed text-slate-600">
+              {report.summary}
+            </p>
+          </div>
+
+          <div className="shrink-0 sm:text-right">
+            <p className="text-xs font-medium text-slate-500">Final score</p>
+            <div className="mt-1 flex items-baseline gap-1 sm:justify-end">
+              <span className="font-mono text-5xl font-medium tracking-tight text-emerald-700 tabular-nums">
+                {report.score}
+              </span>
+              <span className="font-mono text-xl text-slate-400 tabular-nums">
+                /10
+              </span>
+            </div>
+            <p className="mt-1 text-xs font-medium text-slate-700">{scoreLabel}</p>
+            <div className="mt-2.5 h-1.5 w-36 overflow-hidden rounded-full bg-slate-100 sm:ml-auto">
+              <div
+                className="h-full rounded-full bg-emerald-700"
+                style={{ width: `${scorePercent}%` }}
+              />
+            </div>
+          </div>
+        </section>
+
+        <div className="divide-y divide-slate-200">
+          {/* What you explained well */}
+          <section className="p-6 sm:p-8">
+            <div className="flex items-center gap-2">
+              <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0" aria-hidden="true" />
+              <h2 className="font-display text-xl font-semibold text-slate-900">
+                What you explained well
+              </h2>
+            </div>
+            {report.explainedWell.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">
+                Not enough explanation yet to list strong points. Try explaining the core ideas in your own words.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-100">
+                {report.explainedWell.map((item, idx) => (
+                  <li key={idx} className="py-3.5 first:pt-0 last:pb-0">
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {item.point}
+                    </h3>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                      {item.evidence}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* What was wrong or missing */}
+          <section className="p-6 sm:p-8">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-5 w-5 text-amber-700 shrink-0" aria-hidden="true" />
+              <h2 className="font-display text-xl font-semibold text-slate-900">
+                What was wrong or missing
+              </h2>
+            </div>
+            {report.wrongOrMissing.length === 0 ? (
+              <p className="mt-3 text-sm text-emerald-800">
+                Nothing major was wrong or missing compared to your lesson text.
+              </p>
+            ) : (
+              <ul className="mt-4 divide-y divide-slate-100">
+                {report.wrongOrMissing.map((item, idx) => (
+                  <li key={idx} className="py-4 first:pt-0 last:pb-0">
+                    <div className="flex flex-wrap items-baseline gap-2">
+                      <h3 className="text-sm font-semibold text-slate-900">
+                        {item.point}
+                      </h3>
+                      <span className="text-xs font-medium text-amber-800 capitalize">
+                        · {item.issue}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                      {item.detail}
+                    </p>
+                    {item.lessonQuote && (
+                      <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs leading-relaxed text-slate-700">
+                        <span className="font-semibold text-slate-900">
+                          From your lesson:
+                        </span>{' '}
+                        “{item.lessonQuote}”
+                      </p>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+          {/* What to revise */}
+          <section className="p-6 sm:p-8">
+            <div className="flex items-center gap-2">
+              <BookOpen className="h-5 w-5 text-slate-700 shrink-0" aria-hidden="true" />
+              <h2 className="font-display text-xl font-semibold text-slate-900">
+                What to revise
+              </h2>
+            </div>
+            {report.toRevise.length === 0 ? (
+              <p className="mt-3 text-sm text-slate-500">
+                Review the lesson once more to lock it in.
+              </p>
+            ) : (
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {report.toRevise.map((item, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded-lg border border-slate-200 bg-slate-50/60 p-4"
+                  >
+                    <h3 className="text-sm font-semibold text-slate-900">
+                      {item.topic}
+                    </h3>
+                    <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
+                      {item.tip}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          {/* Outside lesson notes if any */}
+          {report.outsideLessonNotes.length > 0 && (
+            <section className="bg-slate-50/50 p-6 sm:p-8">
+              <h2 className="font-display text-base font-semibold text-slate-900">
+                Mentioned outside lesson text
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                These details were not counted in your score because they are not in the pasted textbook passage:
+              </p>
+              <ul className="mt-3 space-y-1.5 text-sm text-slate-700 list-disc pl-5">
+                {report.outsideLessonNotes.map((note, idx) => (
+                  <li key={idx}>{note}</li>
+                ))}
+              </ul>
+            </section>
+          )}
+        </div>
+
+        {/* Actions */}
+        <footer className="no-print flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:px-8">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onBackToSession}
+              className="text-sm font-medium text-slate-700 hover:text-slate-900 underline underline-offset-4 cursor-pointer whitespace-nowrap mr-1"
+            >
+              Back to dialogue
+            </button>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                  <span>Copied</span>
+                </>
+              ) : (
+                <>
+                  <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Copy report</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+            >
+              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Print / PDF</span>
+            </button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={onEditLesson}
+              className="rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-800 hover:bg-slate-100 cursor-pointer whitespace-nowrap"
+            >
+              Edit lesson
+            </button>
+            <button
+              type="button"
+              onClick={onPracticeAgain}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800 cursor-pointer whitespace-nowrap"
+            >
+              <RefreshCw className="h-4 w-4" aria-hidden="true" />
+              <span>Practice again</span>
+            </button>
+          </div>
+        </footer>
+      </div>
+    </main>
+  );
+}

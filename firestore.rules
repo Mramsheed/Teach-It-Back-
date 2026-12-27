@@ -1,0 +1,197 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default deny catch-all safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Global Primitives ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidBoundedList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 200));
+    }
+
+    function isValidMapList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'provider', 'dailyGoal', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'email', 'provider', 'dailyGoal', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() <= 180
+        && data.provider is string
+        && data.provider.size() >= 1
+        && data.provider.size() <= 40
+        && data.dailyGoal is int
+        && data.dailyGoal >= 1
+        && data.dailyGoal <= 20
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudySession(data, userId, sessionId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'topic', 'subject', 'studentClass', 'language',
+          'lessonText', 'score', 'questionsCompleted', 'durationSeconds',
+          'coveredPoints', 'pendingPoints', 'reportSummary', 'explainedWell',
+          'wrongOrMissing', 'toRevise', 'outsideLessonNotes', 'createdAtIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'topic', 'subject', 'studentClass', 'language',
+          'lessonText', 'score', 'questionsCompleted', 'durationSeconds',
+          'coveredPoints', 'pendingPoints', 'reportSummary', 'explainedWell',
+          'wrongOrMissing', 'toRevise', 'outsideLessonNotes', 'createdAtIso', 'createdAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == sessionId
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 140
+        && data.subject is string && data.subject.size() <= 80
+        && data.studentClass is string && data.studentClass.size() <= 30
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 40
+        && data.lessonText is string && data.lessonText.size() >= 1 && data.lessonText.size() <= 12000
+        && data.score is int && data.score >= 0 && data.score <= 10
+        && data.questionsCompleted is int && data.questionsCompleted >= 0 && data.questionsCompleted <= 5
+        && data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 86400
+        && isValidStringList(data.coveredPoints, 20)
+        && isValidStringList(data.pendingPoints, 20)
+        && data.reportSummary is string && data.reportSummary.size() <= 1500
+        && isValidMapList(data.explainedWell, 15)
+        && isValidMapList(data.wrongOrMissing, 15)
+        && isValidMapList(data.toRevise, 15)
+        && isValidBoundedList(data.outsideLessonNotes, 10)
+        && (data.outsideLessonNotes.size() == 0 || (data.outsideLessonNotes[0] is string && data.outsideLessonNotes[0].size() <= 300))
+        && data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isValidSavedLesson(data, userId, lessonId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'topic', 'subject', 'studentClass', 'language',
+          'lessonText', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'topic', 'subject', 'studentClass', 'language',
+          'lessonText', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string
+        && isValidId(data.id)
+        && data.id == lessonId
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && data.topic is string && data.topic.size() >= 1 && data.topic.size() <= 140
+        && data.subject is string && data.subject.size() <= 80
+        && data.studentClass is string && data.studentClass.size() <= 30
+        && data.language is string && data.language.size() >= 1 && data.language.size() <= 40
+        && data.lessonText is string && data.lessonText.size() >= 1 && data.lessonText.size() <= 12000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    // Private learner profiles (PII strictly owner-only)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'provider', 'dailyGoal', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+      // Private completed study sessions (immutable snapshots: create/read/delete only)
+      match /sessions/{sessionId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(sessionId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isSignedIn() && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(sessionId)
+          && isOwner(userId)
+          && isValidStudySession(incoming(), userId, sessionId)
+          && incoming().createdAt == request.time
+          && parentUserExists(userId);
+        allow update: if false;
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(sessionId) && isOwner(userId) && existing().userId == request.auth.uid;
+      }
+
+      // Private saved textbook lessons library
+      match /lessons/{lessonId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow list: if isSignedIn() && isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(lessonId)
+          && isOwner(userId)
+          && isValidSavedLesson(incoming(), userId, lessonId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update: if isSignedIn()
+          && isValidId(userId)
+          && isValidId(lessonId)
+          && isOwner(userId)
+          && isValidSavedLesson(incoming(), userId, lessonId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'subject', 'studentClass', 'language', 'lessonText', 'updatedAt'])
+          && parentUserExists(userId);
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId) && existing().userId == request.auth.uid;
+      }
+    }
+  }
+}
