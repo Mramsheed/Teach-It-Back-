@@ -124,9 +124,32 @@ jobs:
           path: TeachItBack-debug.apk
           retention-days: 90
 
+      - name: Update rolling latest tag
+        if: startsWith(github.ref, 'refs/heads/')
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f latest
+          git push origin latest --force
+
+      - name: Publish APK to GitHub Releases (latest)
+        if: startsWith(github.ref, 'refs/heads/')
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: latest
+          name: Latest Android APK
+          body: |
+            Automatically built from commit `${{ github.sha }}`.
+            Download **`TeachItBack-debug.apk`** below to install Teach It Back on Android.
+          files: TeachItBack-debug.apk
+          fail_on_unmatched_files: true
+          overwrite_files: true
+          prerelease: false
+          make_latest: true
+
       - name: Attach APK to GitHub Release (on version tag)
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: TeachItBack-debug.apk
           generate_release_notes: true
