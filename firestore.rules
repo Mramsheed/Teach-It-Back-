@@ -113,7 +113,7 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'id', 'userId', 'topic', 'subject', 'studentClass', 'language',
-          'lessonText', 'createdAt', 'updatedAt'
+          'lessonText', 'isFavorite', 'createdAt', 'updatedAt'
         ])
         && data.id is string
         && isValidId(data.id)
@@ -127,6 +127,7 @@ service cloud.firestore {
         && data.studentClass is string && data.studentClass.size() <= 30
         && data.language is string && data.language.size() >= 1 && data.language.size() <= 40
         && data.lessonText is string && data.lessonText.size() >= 1 && data.lessonText.size() <= 12000
+        && (!('isFavorite' in data) || data.isFavorite is bool)
         && data.createdAt is timestamp
         && data.updatedAt is timestamp;
     }
@@ -308,7 +309,7 @@ service cloud.firestore {
           && incoming().userId == existing().userId
           && incoming().createdAt == existing().createdAt
           && incoming().updatedAt == request.time
-          && incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'subject', 'studentClass', 'language', 'lessonText', 'updatedAt'])
+          && incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'subject', 'studentClass', 'language', 'lessonText', 'isFavorite', 'updatedAt'])
           && parentUserExists(userId);
         allow delete: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId) && existing().userId == request.auth.uid;
       }

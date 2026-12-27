@@ -43,6 +43,7 @@ interface LessonConfig {
   topic: string;
   language: string;
   lessonText: string;
+  studyMode?: 'ai_teacher' | 'teach_back';
 }
 
 interface ChatTurn {
@@ -77,6 +78,91 @@ interface ReportResponse {
   outsideLessonNotes: string[];
 }
 
+const TEXT_MODEL_CANDIDATES = ['gemini-3.5-flash-lite', 'gemini-helium'] as const;
+const modelCooldownUntil = new Map<string, number>();
+
+function isRateLimitError(err: unknown): boolean {
+  const anyErr = err as { status?: number; statusCode?: number; message?: string };
+  const status = Number(anyErr?.status || anyErr?.statusCode || 0);
+  const rawMessage = String(anyErr?.message || '');
+  return status === 429 || rawMessage.includes('RESOURCE_EXHAUSTED') || rawMessage.includes('Rate limit exceeded');
+}
+
+function isTransientOverloadError(err: unknown): boolean {
+  const anyErr = err as { status?: number; statusCode?: number; message?: string };
+  const status = Number(anyErr?.status || anyErr?.statusCode || 0);
+  const rawMessage = String(anyErr?.message || '');
+  return status === 500 || status === 502 || status === 503 || status === 504 || rawMessage.includes('high demand') || rawMessage.includes('temporarily unavailable');
+}
+
+function parseRetryCooldownMs(message: string): number {
+  const hourMatch = message.match(/retry in\s+(\d+)h/i);
+  if (hourMatch) return Math.min(15 * 60 * 1000, Number(hourMatch[1]) * 60 * 60 * 1000);
+  const minMatch = message.match(/retry in\s+(\d+)m/i);
+  if (minMatch) return Math.min(15 * 60 * 1000, Math.max(60 * 1000, Number(minMatch[1]) * 60 * 1000));
+  const secMatch = message.match(/retry in\s+(\d+)s/i);
+  if (secMatch) return Math.min(10 * 60 * 1000, Math.max(15 * 1000, Number(secMatch[1]) * 1000));
+  return 5 * 60 * 1000;
+}
+
+type CreateInteractionFn = typeof ai.interactions.create;
+type NonStreamingInteractionResult = Exclude<
+  Awaited<ReturnType<CreateInteractionFn>>,
+  AsyncIterable<unknown>
+>;
+
+interface ResilientTextInteractionParams {
+  input: string | Array<Record<string, unknown>>;
+  system_instruction?: string;
+  generation_config?: Record<string, unknown>;
+  store?: boolean;
+  response_format?: Record<string, unknown>;
+}
+
+async function createResilientTextInteraction(
+  params: ResilientTextInteractionParams
+): Promise<NonStreamingInteractionResult> {
+  const now = Date.now();
+  const readyModels = TEXT_MODEL_CANDIDATES.filter((m) => (modelCooldownUntil.get(m) || 0) <= now);
+  const orderedModels =
+    readyModels.length > 0
+      ? readyModels
+      : [...TEXT_MODEL_CANDIDATES].sort(
+          (a, b) => (modelCooldownUntil.get(a) || 0) - (modelCooldownUntil.get(b) || 0)
+        );
+
+  let lastError: unknown = null;
+
+  for (const model of orderedModels) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const result = await ai.interactions.create(
+          { ...params, model, stream: false } as Parameters<CreateInteractionFn>[0],
+          { maxRetries: 0, timeout: 25000 }
+        );
+        return result as NonStreamingInteractionResult;
+      } catch (err) {
+        lastError = err;
+        if (isRateLimitError(err)) {
+          const msg = String((err as { message?: string })?.message || '');
+          modelCooldownUntil.set(model, Date.now() + parseRetryCooldownMs(msg));
+          break; // Immediately move to the next model candidate
+        }
+        if (isTransientOverloadError(err) && attempt === 0) {
+          await new Promise((resolve) => setTimeout(resolve, 350));
+          continue;
+        }
+        if (isTransientOverloadError(err)) {
+          break; // Try next model candidate after 1 transient retry
+        }
+        throw err; // Non-retryable client/argument error
+      }
+    }
+  }
+
+  throw lastError || new Error('All text models are currently unavailable.');
+}
+
 function getApiErrorDetails(err: unknown): { status: number; message: string } {
   const anyErr = err as { status?: number; statusCode?: number; message?: string };
   const rawMessage = anyErr?.message || 'Unexpected Gemini API error.';
@@ -92,10 +178,16 @@ function getApiErrorDetails(err: unknown): { status: number; message: string } {
       message: 'Please check your Gemini API key in Settings > Secrets.',
     };
   }
-  if (rawMessage.includes('RESOURCE_EXHAUSTED') || status === 429) {
+  if (rawMessage.includes('RESOURCE_EXHAUSTED') || rawMessage.includes('Rate limit exceeded') || status === 429) {
     return {
       status: 429,
-      message: 'Rate limit or quota reached. Please wait a moment and try again.',
+      message: 'Rate limit or quota reached on the current API key. Please wait a moment and try again, or select a higher-quota key in Settings > Secrets.',
+    };
+  }
+  if (isTransientOverloadError(err)) {
+    return {
+      status: 503,
+      message: 'The AI service is momentarily busy. Please tap again in a few seconds.',
     };
   }
   if (!process.env.GEMINI_API_KEY) {
@@ -209,7 +301,41 @@ function parseJsonSafe<T>(raw: string | undefined, fallback: T): T {
   }
 }
 
+function buildAiTeacherSystemInstruction(lesson: LessonConfig, currentQuestion: number, attemptCount: number): string {
+  return `You are Maya, a warm, patient, encouraging AI teacher. The user is your student learning "${lesson.topic}".
+
+Session context:
+- Student Class/Grade: ${lesson.studentClass || '8'}
+- Subject: ${lesson.subject || 'Science'}
+- Topic: ${lesson.topic || 'General Topic'}
+- Reply Language: ${lesson.language || 'English'} (always write "reply" and list items in this language!)
+
+Ground-truth textbook LESSON TEXT (your ONLY source of truth):
+"""
+${lesson.lessonText}
+"""
+
+Current tracking state:
+- Current check question number already asked: ${currentQuestion} (out of 5)
+- Failed/stuck attempts on the current question so far: ${attemptCount}
+
+Strict Rules:
+1. On the opening turn (mode="start"), warmly greet your student, teach the core overview of "${lesson.topic}" clearly and simply in 3 to 4 short sentences using ONLY the LESSON TEXT (like a great tutor explaining step by step), and ask if they have any questions or are ready for their first practice question. Set questionNumber to 0 and kind to "opening". Extract 4 to 6 short key concepts from the LESSON TEXT into "pendingPoints" (coveredPoints is empty).
+2. If the student asks a question, says they are confused, or asks you to explain again, teach that point patiently with a simple example from the LESSON TEXT and then check in gently (keep the same questionNumber unless you are moving forward with a new quiz question).
+3. To check understanding, teach one concept briefly if needed and ask ONE clear, friendly question at a time about the LESSON TEXT (incrementing questionNumber up to 5). Do NOT give away the answer when asking a question.
+4. If the student says they are stuck, unsure, "I don't know", or answers incorrectly:
+   - On their 1st stuck/wrong attempt (attemptCount becomes 1): give ONE gentle hint WITHOUT revealing the full answer. Set kind to "hint" and keep the same questionNumber (do NOT increment!).
+   - On their 2nd stuck/wrong attempt (attemptCount becomes 2): teach that exact concept simply and clearly using ONLY the LESSON TEXT, encourage them warmly, and either ask the next question (incrementing questionNumber if < 5) or finish if questionNumber was 5. Set kind to "simple_explanation".
+5. Check answers ONLY against the LESSON TEXT above. If the student mentions a fact not in the LESSON TEXT, kindly note it isn't covered in this lesson passage, set notInLesson to true, and write a brief note in notInLessonNote.
+6. Always sound like a supportive, approachable AI teacher (2 to 5 concise sentences per reply, natural voice, no markdown headings or bullet lists inside "reply").
+7. After the student completes question 5 (correctly or after the 2nd try explanation), set shouldGenerateReport to true, kind to "report_ready", and warmly congratulate them while saying you're ready to share their learning report.
+8. Maintain accurate "coveredPoints" and "pendingPoints" drawn strictly from the LESSON TEXT (total 4–6 concise concept labels, 2–5 words each). Move concepts from pendingPoints to coveredPoints as the student learns and answers them.`;
+}
+
 function buildSystemInstruction(lesson: LessonConfig, currentQuestion: number, attemptCount: number): string {
+  if (lesson.studyMode !== 'teach_back') {
+    return buildAiTeacherSystemInstruction(lesson, currentQuestion, attemptCount);
+  }
   return `You are "Teach It Back", playing the role of Maya, a warm, curious younger student. The user is your teacher.
 
 Session context:
@@ -311,19 +437,28 @@ async function startServer() {
         return;
       }
 
+      const isAiTeacher = lesson.studyMode !== 'teach_back';
       const transcript = history
-        .map((m) => `${m.role === 'teacher' ? 'Teacher' : 'Maya (student)'}: ${m.text}`)
+        .map((m) =>
+          isAiTeacher
+            ? `${m.role === 'teacher' ? 'Student' : 'Maya (AI teacher)'}: ${m.text}`
+            : `${m.role === 'teacher' ? 'Teacher' : 'Maya (student)'}: ${m.text}`
+        )
         .join('\n');
 
-      const prompt =
-        mode === 'start'
+      const prompt = isAiTeacher
+        ? mode === 'start'
+          ? `Start the tutoring session now. Follow Rule 1: warmly greet your student as Maya (their AI teacher), teach the main overview of "${lesson.topic}" simply using ONLY the LESSON TEXT (3–4 short sentences), and ask if they have any questions or are ready for Question 1. List 4 to 6 key concepts from the LESSON TEXT in pendingPoints.`
+          : mode === 'hint_request'
+            ? `Conversation so far:\n${transcript}\n\nPreviously covered: ${JSON.stringify(coveredPoints)}\nStill pending: ${JSON.stringify(pendingPoints)}\n\nThe student clicked "I'm stuck" and wants help on question ${questionNumber}. Current failed/stuck attempts on this question: ${attemptOnCurrentQuestion}. Follow Rule 4 carefully!`
+            : `Conversation so far:\n${transcript}\n\nPreviously covered: ${JSON.stringify(coveredPoints)}\nStill pending: ${JSON.stringify(pendingPoints)}\n\nStudent's latest message:\n"""\n${trimmedMsg}\n"""\n\nRespond warmly as Maya (their AI teacher) following ALL rules strictly. Answer questions patiently from the LESSON TEXT or check their answer and move to the next question. If this finishes question 5, set shouldGenerateReport=true and kind="report_ready".`
+        : mode === 'start'
           ? `Start the study session now. Follow Rule 1: greet your teacher kindly as Maya, mention that you're ready to learn about "${lesson.topic}", and ask them to explain it in their own words. List 4 to 6 key concepts from the LESSON TEXT in pendingPoints.`
           : mode === 'hint_request'
             ? `Conversation so far:\n${transcript}\n\nPreviously covered: ${JSON.stringify(coveredPoints)}\nStill pending: ${JSON.stringify(pendingPoints)}\n\nThe teacher clicked "I'm stuck" and wants help on question ${questionNumber}. Current failed/stuck attempts on this question: ${attemptOnCurrentQuestion}. Follow Rule 3 carefully!`
             : `Conversation so far:\n${transcript}\n\nPreviously covered: ${JSON.stringify(coveredPoints)}\nStill pending: ${JSON.stringify(pendingPoints)}\n\nTeacher's latest message:\n"""\n${trimmedMsg}\n"""\n\nRespond as Maya following ALL 6 rules strictly. Remember: only use facts in the LESSON TEXT! If this answers question 5 (or finishes the 2nd try on question 5), set shouldGenerateReport=true and kind="report_ready".`;
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+      const interaction = await createResilientTextInteraction({
         input: prompt,
         system_instruction: buildSystemInstruction(lesson, questionNumber, attemptOnCurrentQuestion),
         generation_config: { thinking_level: 'low' },
@@ -389,8 +524,12 @@ async function startServer() {
         typeof parsed.reply === 'string' && parsed.reply.trim()
           ? parsed.reply.trim()
           : mode === 'start'
-            ? `Hi! I'm really excited to learn about ${lesson.topic} today. Could you explain it to me in your own words?`
-            : 'Thank you for explaining that! Can you tell me one more detail from our lesson?';
+            ? isAiTeacher
+              ? `Hi! I'm Maya, your AI teacher. Let's learn about ${lesson.topic} together—feel free to ask anything or tell me when you're ready for your first question.`
+              : `Hi! I'm really excited to learn about ${lesson.topic} today. Could you explain it to me in your own words?`
+            : isAiTeacher
+              ? 'Great effort! Let me know if you want another example or are ready for the next question.'
+              : 'Thank you for explaining that! Can you tell me one more detail from our lesson?';
       parsed.questionNumber = Math.max(0, Math.min(5, Number(parsed.questionNumber) || 0));
       parsed.attemptOnCurrentQuestion = Math.max(
         0,
@@ -428,14 +567,18 @@ async function startServer() {
         return;
       }
 
+      const isAiTeacher = lesson.studyMode !== 'teach_back';
       const transcript = history
-        .map((m) => `${m.role === 'teacher' ? 'Teacher' : 'Maya (student)'}: ${m.text}`)
+        .map((m) =>
+          isAiTeacher
+            ? `${m.role === 'teacher' ? 'Student' : 'Maya (AI teacher)'}: ${m.text}`
+            : `${m.role === 'teacher' ? 'Teacher' : 'Maya (student)'}: ${m.text}`
+        )
         .join('\n');
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
-        input: `LESSON TEXT (the ONLY source of truth):\n"""\n${lesson.lessonText}\n"""\n\nTEACHING CONVERSATION:\n${transcript || '(No teaching messages yet.)'}\n\nGenerate the final Teach It Back report evaluating ONLY the teacher's accuracy and completeness against the LESSON TEXT above. Write everything in ${lesson.language || 'English'}. Be warm, honest, specific, and encouraging. Score fairly out of 10 (integer from 0 to 10; if very little was explained, give a low fair score). For wrongOrMissing items, include a short verbatim quote from the LESSON TEXT in lessonQuote whenever relevant.`,
-        system_instruction: `You are evaluating a "Teach It Back" study session for Class ${lesson.studentClass} ${lesson.subject} (${lesson.topic}). Grade strictly against the provided LESSON TEXT—never penalize for omitting facts outside the lesson text, and note any outside-lesson facts the teacher brought up in outsideLessonNotes.`,
+      const interaction = await createResilientTextInteraction({
+        input: `LESSON TEXT (the ONLY source of truth):\n"""\n${lesson.lessonText}\n"""\n\n${isAiTeacher ? 'TUTORING' : 'TEACHING'} CONVERSATION:\n${transcript || '(No messages yet.)'}\n\nGenerate the final learning report evaluating ONLY the ${isAiTeacher ? "student's understanding and answers" : "teacher's accuracy and completeness"} against the LESSON TEXT above. Write everything in ${lesson.language || 'English'}. Be warm, honest, specific, and encouraging. Score fairly out of 10 (integer from 0 to 10; if very little was answered, give a low fair score). For wrongOrMissing items, include a short verbatim quote from the LESSON TEXT in lessonQuote whenever relevant.`,
+        system_instruction: `You are evaluating a ${isAiTeacher ? 'guided AI tutoring session where Maya taught the student' : '"Teach It Back" study session'} for Class ${lesson.studentClass} ${lesson.subject} (${lesson.topic}). Grade strictly against the provided LESSON TEXT—never penalize for omitting facts outside the lesson text, and note any outside-lesson facts mentioned in outsideLessonNotes.`,
         generation_config: { thinking_level: 'medium' },
         store: false,
         response_format: {
@@ -558,8 +701,7 @@ async function startServer() {
       let translatedText = '';
       const cleanTarget = String(translateTo || '').trim();
       if (transcript && cleanTarget && cleanTarget.toLowerCase() !== String(language || '').trim().toLowerCase()) {
-        const trInteraction = await ai.interactions.create({
-          model: 'gemini-helium',
+        const trInteraction = await createResilientTextInteraction({
           input: `Translate this spoken transcript into ${cleanTarget}. Preserve meaning accurately and return only the translated text.\n\n"""\n${transcript}\n"""`,
           system_instruction: 'You are an accurate multilingual translator for study transcripts. Preserve technical terms clearly.',
           generation_config: { thinking_level: 'low' },
@@ -649,8 +791,7 @@ async function startServer() {
         return;
       }
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+      const interaction = await createResilientTextInteraction({
         input: `Write a clear, accurate textbook-style lesson passage about "${cleanTopic}" for Class ${studentClass || '8'} ${subject || 'Science'} in ${language || 'English'}. Write 3 to 4 short, easy-to-read paragraphs (around 180 to 250 words total). Include key terms, one simple concrete example or equation if relevant, and plain prose only (no markdown headers, no bullet lists, no bold asterisks).`,
         system_instruction:
           'You write clear, age-appropriate school textbook lessons suitable for a Teach It Back study session. Stick to standard curriculum facts and plain readable paragraphs.',
@@ -688,8 +829,7 @@ async function startServer() {
         return;
       }
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+      const interaction = await createResilientTextInteraction({
         input: [
           {
             type: 'image',
@@ -741,17 +881,30 @@ async function startServer() {
   app.post('/api/ai/study-kit', async (req, res) => {
     try {
       const body = req.body && typeof req.body === 'object' ? req.body : {};
-      const { lesson } = body as { lesson?: LessonConfig };
+      const { lesson, difficulty = 'standard' } = body as {
+        lesson?: LessonConfig;
+        difficulty?: 'easy' | 'standard' | 'exam';
+      };
       if (!lesson?.lessonText?.trim()) {
         res.status(400).json({ error: 'Lesson text is required to build a study kit.' });
         return;
       }
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+      const normalizedDifficulty: 'easy' | 'standard' | 'exam' =
+        difficulty === 'easy' || difficulty === 'exam' ? difficulty : 'standard';
+
+      const difficultyGuidance =
+        normalizedDifficulty === 'easy'
+          ? 'EASY mode: direct recall questions with short, simple wording and clearly distinct wrong options.'
+          : normalizedDifficulty === 'exam'
+            ? 'EXAM mode: challenging exam-style reasoning, cause-and-effect, and application questions with realistic close distractors — still answerable strictly from the lesson text.'
+            : 'STANDARD mode: balanced recall and conceptual comprehension suited to the student class level.';
+
+      const interaction = await createResilientTextInteraction({
         input: `Build a compact study kit STRICTLY from the LESSON TEXT below in ${lesson.language || 'English'}. Do not invent facts outside the lesson text.
 
 Topic: ${lesson.topic || 'Study Topic'} (Class ${lesson.studentClass || '8'} ${lesson.subject || ''})
+Quiz Difficulty: ${normalizedDifficulty.toUpperCase()} — ${difficultyGuidance}
 LESSON TEXT:
 """
 ${lesson.lessonText.slice(0, 12000)}
@@ -761,7 +914,7 @@ Return:
 - summary: 4 concise takeaway sentences covering the main facts.
 - memoryHook: 1 short, clever, easy-to-remember analogy or mnemonic based on the text.
 - flashcards: 5 question-and-answer flashcards.
-- quiz: 4 multiple-choice questions, each with 4 options, correctIndex (0..3), and a brief explanation citing the lesson.`,
+- quiz: 4 multiple-choice questions matching the ${normalizedDifficulty.toUpperCase()} difficulty level, each with 4 options, correctIndex (0..3), and a brief explanation citing the lesson.`,
         system_instruction:
           'You create crisp, accurate study kits grounded strictly in the provided lesson text. Keep wording friendly, clear, and suited to the student class level.',
         generation_config: { thinking_level: 'low' },
@@ -875,8 +1028,7 @@ ${historySummary || 'No sessions yet.'}
 
 Return a short encouraging title, a concise 2-sentence overview of their pattern, 1 short memory/study habit analogy, and 3 concrete action steps mentioning specific topics/weak spots from the history.`;
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+      const interaction = await createResilientTextInteraction({
         input: prompt,
         system_instruction:
           'You are a warm, practical study coach. Be specific, concise, encouraging, and never invent facts not grounded in the provided lesson or history.',
@@ -947,8 +1099,7 @@ Return a short encouraging title, a concise 2-sentence overview of their pattern
 
       if (Array.isArray(items) && items.length > 0) {
         const cleanItems = items.slice(0, 40).map((s) => String(s ?? '').slice(0, 4000));
-        const interaction = await ai.interactions.create({
-          model: 'gemini-helium',
+        const interaction = await createResilientTextInteraction({
           input: `Translate every string in the JSON array below from ${sourceLanguage || 'auto-detected language'} into ${target}. Preserve exact array length (${cleanItems.length}), order, numbers, and scientific/lesson accuracy. Leave empty strings empty.\n\n${JSON.stringify(cleanItems)}`,
           system_instruction:
             'You are a precise multilingual educational translator. Support all world languages, scripts, and dialects naturally. Return valid JSON matching the schema.',
@@ -987,8 +1138,7 @@ Return a short encouraging title, a concise 2-sentence overview of their pattern
         return;
       }
 
-      const interaction = await ai.interactions.create({
-        model: 'gemini-helium',
+      const interaction = await createResilientTextInteraction({
         input: `Translate the following text from ${sourceLanguage || 'auto-detected language'} into ${target}. Preserve paragraph breaks, meaning, tone, and any equations or numbers accurately. Return natural wording in the target language's script.\n\n"""\n${cleanText.slice(0, 12000)}\n"""`,
         system_instruction:
           'You are an accurate multilingual translator for students and teachers. Support every world language, script, and regional variety naturally. Do not add commentary.',

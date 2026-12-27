@@ -9,6 +9,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { LessonConfig, StudyKit } from '../types';
+import { ConnectServerNotice } from './ConnectServerNotice';
 
 interface StudyKitModalProps {
   isOpen: boolean;
@@ -104,9 +105,9 @@ export function StudyKitModal({
         </div>
 
         {/* Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e5ece8] px-4 py-3 sm:px-6 bg-[#f7faf8]">
+        <div className="flex flex-col items-stretch gap-2 border-b border-[#e5ece8] px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:gap-3 sm:px-6 bg-[#f7faf8]">
           <div
-            className="flex flex-1 sm:flex-initial items-center gap-1 rounded-lg bg-[#e6ece8] p-1 min-w-0"
+            className="flex items-center gap-1 rounded-lg bg-[#e6ece8] p-1 min-w-0"
             role="tablist"
             aria-label="Study kit modes"
           >
@@ -136,7 +137,7 @@ export function StudyKitModal({
             type="button"
             disabled={isLoading}
             onClick={handleRegenerate}
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 hover:text-emerald-950 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+            className="self-end sm:self-auto inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800 hover:text-emerald-950 cursor-pointer disabled:opacity-50 whitespace-nowrap shrink-0"
           >
             <RotateCw className={`h-3.5 w-3.5 ${isLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
             <span>Regenerate</span>
@@ -156,12 +157,7 @@ export function StudyKitModal({
               </p>
             </div>
           ) : error ? (
-            <div
-              role="alert"
-              className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
-            >
-              {error}
-            </div>
+            <ConnectServerNotice message={error} onSaved={handleRegenerate} />
           ) : !kit ? (
             <p className="py-12 text-center text-sm text-slate-500">
               No study kit generated yet.

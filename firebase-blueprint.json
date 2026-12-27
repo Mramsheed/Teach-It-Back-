@@ -188,6 +188,9 @@
           "minLength": 1,
           "maxLength": 12000
         },
+        "isFavorite": {
+          "type": "boolean"
+        },
         "createdAt": {
           "type": "string",
           "format": "date-time"

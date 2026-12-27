@@ -1,4 +1,6 @@
 export type AppView = 'setup' | 'session' | 'chat' | 'report' | 'history';
+export type StudyMode = 'ai_teacher' | 'teach_back';
+export type QuizDifficulty = 'easy' | 'standard' | 'exam';
 
 export interface LessonConfig {
   id: string;
@@ -7,7 +9,9 @@ export interface LessonConfig {
   topic: string;
   language: string;
   lessonText: string;
+  studyMode?: StudyMode;
   isSaved?: boolean;
+  isFavorite?: boolean;
   syncedToCloud?: boolean;
 }
 

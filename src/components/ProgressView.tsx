@@ -23,6 +23,7 @@ import {
   YAxis,
 } from 'recharts';
 import { CoachNote, SessionRecord } from '../types';
+import { WeakTopicsDeck, buildWeakTopicCards } from './WeakTopicsDeck';
 
 interface ProgressViewProps {
   records: SessionRecord[];
@@ -124,6 +125,7 @@ export function ProgressView({
   const [coachPlan, setCoachPlan] = useState<CoachNote | null>(null);
   const [isLoadingPlan, setIsLoadingPlan] = useState(false);
   const [planError, setPlanError] = useState<string | null>(null);
+  const [weakDeckCount, setWeakDeckCount] = useState<number | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const stats = useMemo(() => {
@@ -261,31 +263,8 @@ export function ProgressView({
     return Array.from(map.values()).sort((a, b) => a.bestScore - b.bestScore);
   }, [records]);
 
-  const reviseQueue = useMemo(() => {
-    const items: Array<{
-      id: string;
-      point: string;
-      issue: string;
-      detail: string;
-      topic: string;
-      record: SessionRecord;
-    }> = [];
-    records.forEach((r) => {
-      (r.report.wrongOrMissing || []).forEach((wm, idx) => {
-        if (items.length < 18) {
-          items.push({
-            id: `${r.id}-${idx}`,
-            point: wm.point,
-            issue: wm.issue,
-            detail: wm.detail,
-            topic: r.lesson.topic,
-            record: r,
-          });
-        }
-      });
-    });
-    return items;
-  }, [records]);
+  const reviseQueue = useMemo(() => buildWeakTopicCards(records), [records]);
+  const reviseBadgeCount = weakDeckCount ?? reviseQueue.length;
 
   const filteredRecords = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -669,7 +648,7 @@ export function ProgressView({
                 {([
                   ['sessions', `Sessions (${records.length})`],
                   ['topics', `Topics (${topicSummaries.length})`],
-                  ['revise', `Revise (${reviseQueue.length})`],
+                  ['revise', `Revise (${reviseBadgeCount})`],
                 ] as Array<[typeof activeTab, string]>).map(([id, label]) => (
                   <button
                     key={id}
@@ -870,37 +849,11 @@ export function ProgressView({
             )}
 
             {activeTab === 'revise' && (
-              <div className="divide-y divide-[#eef2ef]">
-                {reviseQueue.length === 0 ? (
-                  <p className="px-6 py-10 text-center text-sm text-emerald-800">
-                    Nothing flagged to revise right now. Great teaching!
-                  </p>
-                ) : (
-                  reviseQueue.map((item) => (
-                    <article
-                      key={item.id}
-                      className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-start sm:justify-between sm:px-6"
-                    >
-                      <div className="max-w-2xl">
-                        <p className="text-xs font-medium text-amber-800 capitalize">
-                          {item.topic} · {item.issue}
-                        </p>
-                        <h3 className="mt-0.5 text-sm font-semibold text-[#10241c]">
-                          {item.point}
-                        </h3>
-                        <p className="mt-1 text-sm text-slate-600">{item.detail}</p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => onRetryLesson(item.record)}
-                        className="rounded-lg bg-emerald-700 px-3.5 py-2 text-xs font-semibold text-white hover:bg-emerald-800 whitespace-nowrap self-start cursor-pointer"
-                      >
-                        Retry topic
-                      </button>
-                    </article>
-                  ))
-                )}
-              </div>
+              <WeakTopicsDeck
+                records={records}
+                onRetryLesson={onRetryLesson}
+                onActiveCountChange={setWeakDeckCount}
+              />
             )}
 
             {/* Footer cleanup control */}

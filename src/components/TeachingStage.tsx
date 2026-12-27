@@ -18,11 +18,16 @@ import {
   Volume2,
 } from 'lucide-react';
 import { ChatMessage, LessonConfig } from '../types';
-import { STUDENT_AVATAR_URL } from '../data/sampleLessons';
 import { getTextDir } from '../data/languages';
 import { translateBatch, translateText } from '../lib/translate';
 import { LanguagePicker } from './LanguagePicker';
+import { ConnectServerNotice } from './ConnectServerNotice';
 import { useLiveTranscription } from '../hooks/useLiveTranscription';
+import {
+  MayaReactionAvatar,
+  deriveMayaMood,
+  getMayaMoodMeta,
+} from './MayaReactionAvatar';
 
 const ENCOURAGEMENT_EMOJIS = [
   { emoji: '👏', label: 'Great job' },
@@ -56,8 +61,13 @@ interface TeachingStageProps {
   onSendMessage: (text: string) => void;
   onRequestHint: () => void;
   onRequestReport: () => void;
-  onPlayMessage: (message: ChatMessage) => void;
+  onPlayMessage: (
+    message: ChatMessage,
+    override?: { text: string; language: string; playKey?: string }
+  ) => void;
   onStopAudio: () => void;
+  playbackRate: number;
+  onChangePlaybackRate: (rate: number) => void;
   onViewReport: () => void;
   onTranscribeFile: (file: File) => Promise<string>;
 }
@@ -81,12 +91,20 @@ export function TeachingStage({
   onRequestReport,
   onPlayMessage,
   onStopAudio,
+  playbackRate,
+  onChangePlaybackRate,
   onViewReport,
   onTranscribeFile,
 }: TeachingStageProps) {
+  const SPEED_OPTIONS = [0.75, 1, 1.25, 1.5] as const;
+  const isAiTeacher = lesson.studyMode !== 'teach_back';
   const [draft, setDraft] = useState('');
   const [panelTab, setPanelTab] = useState<'progress' | 'lesson' | 'transcript'>('progress');
   const [avatarBroken, setAvatarBroken] = useState(false);
+
+  const latestMayaMessage = [...messages].reverse().find((m) => m.role === 'student');
+  const liveMayaMood = deriveMayaMood(latestMayaMessage, isThinking || isGeneratingReport);
+  const liveMayaMoodMeta = getMayaMoodMeta(liveMayaMood, isAiTeacher);
   const [micError, setMicError] = useState<string | null>(null);
   const [isUploadingAudio, setIsUploadingAudio] = useState(false);
   const [reactions, setReactions] = useState<Record<string, Record<string, number>>>({});
@@ -253,7 +271,14 @@ export function TeachingStage({
       '',
     ];
     const body = messages.map((m) => {
-      const speaker = m.role === 'student' ? 'Maya (Student)' : 'You (Teacher)';
+      const speaker =
+        m.role === 'student'
+          ? isAiTeacher
+            ? 'Maya (AI Teacher)'
+            : 'Maya (Student)'
+          : isAiTeacher
+            ? 'You (Student)'
+            : 'You (Teacher)';
       const time = formatTranscriptTime(m.timestamp);
       const tr = msgTranslations[m.id];
       const base = `[${time}] ${speaker}: ${m.text}`;
@@ -376,7 +401,8 @@ export function TeachingStage({
               </h1>
               <p className="text-xs text-slate-500 truncate">
                 Class {lesson.studentClass || '—'} · {lesson.subject || '—'} ·{' '}
-                {lesson.language || 'English'}
+                {lesson.language || 'English'} ·{' '}
+                {isAiTeacher ? 'Maya is your AI teacher' : 'You are teaching Maya'}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-3 shrink-0">
@@ -389,6 +415,30 @@ export function TeachingStage({
                   align="right"
                   ariaLabel="Translation target language"
                 />
+              </div>
+              <div
+                role="group"
+                aria-label="Voice playback speed"
+                className="inline-flex items-center rounded-lg border border-[#d5dfd9] bg-slate-50 p-0.5"
+              >
+                {SPEED_OPTIONS.map((rate) => {
+                  const active = playbackRate === rate;
+                  return (
+                    <button
+                      key={rate}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => onChangePlaybackRate(rate)}
+                      className={`rounded-md px-1.5 py-1 font-mono text-[11px] tabular-nums transition-colors cursor-pointer whitespace-nowrap ${
+                        active
+                          ? 'bg-emerald-700 text-white font-medium shadow-xs'
+                          : 'text-slate-600 hover:text-slate-900 hover:bg-white/70'
+                      }`}
+                    >
+                      {rate}×
+                    </button>
+                  );
+                })}
               </div>
               <span className="font-mono text-xs text-slate-500 tabular-nums whitespace-nowrap">
                 {String(Math.floor(elapsedSeconds / 60)).padStart(2, '0')}:
@@ -456,26 +506,13 @@ export function TeachingStage({
                     }`}
                   >
                     {isStudent ? (
-                      !avatarBroken ? (
-                        <motion.img
-                          src={STUDENT_AVATAR_URL}
-                          alt="Maya"
-                          referrerPolicy="no-referrer"
-                          onError={() => setAvatarBroken(true)}
-                          initial={{ scale: 0.8, rotate: -6 }}
-                          animate={{ scale: 1, rotate: 0 }}
-                          transition={{
-                            type: 'spring',
-                            stiffness: 420,
-                            damping: 20,
-                          }}
-                          className="h-9 w-9 rounded-full border border-slate-200 object-cover shrink-0 mt-0.5"
-                        />
-                      ) : (
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-emerald-50 font-display text-sm font-semibold text-emerald-800 mt-0.5">
-                          M
-                        </div>
-                      )
+                      <MayaReactionAvatar
+                        mood={deriveMayaMood(msg, false)}
+                        size="sm"
+                        avatarBroken={avatarBroken}
+                        onImageError={() => setAvatarBroken(true)}
+                        className="mt-0.5"
+                      />
                     ) : (
                       <div
                         aria-hidden="true"
@@ -492,7 +529,13 @@ export function TeachingStage({
                     >
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mb-1 text-xs text-slate-500">
                         <span className="font-medium text-slate-800">
-                          {isStudent ? 'Maya' : 'Teacher'}
+                          {isStudent
+                            ? isAiTeacher
+                              ? 'Maya (AI Teacher)'
+                              : 'Maya'
+                            : isAiTeacher
+                              ? 'You (Student)'
+                              : 'Teacher'}
                         </span>
                         {isStudent && msg.kind === 'hint' && (
                           <span className="inline-flex items-center gap-1 font-medium text-amber-800">
@@ -516,7 +559,7 @@ export function TeachingStage({
                             </span>
                           )}
                         {isStudent && msg.kind === 'opening' && (
-                          <span>· Ready to learn</span>
+                          <span>{isAiTeacher ? '· Lesson overview' : '· Ready to learn'}</span>
                         )}
                       </div>
 
@@ -542,21 +585,67 @@ export function TeachingStage({
                           >
                             {msg.text}
                           </p>
-                          {msgTranslations[msg.id]?.visible && (
-                            <div
-                              dir={getTextDir(msgTranslations[msg.id].text, msgTranslations[msg.id].lang)}
-                              className={`mt-2.5 border-t pt-2 text-sm leading-relaxed ${
-                                isStudent
-                                  ? 'border-slate-200/90 text-slate-700'
-                                  : 'border-white/25 text-emerald-50'
-                              }`}
-                            >
-                              <p className={`text-[10px] font-semibold uppercase tracking-wide mb-0.5 ${isStudent ? 'text-emerald-800' : 'text-emerald-100'}`}>
-                                {msgTranslations[msg.id].lang}
-                              </p>
-                              <p className="whitespace-pre-wrap">{msgTranslations[msg.id].text}</p>
-                            </div>
-                          )}
+                          {msgTranslations[msg.id]?.visible && (() => {
+                            const tr = msgTranslations[msg.id];
+                            const trPlayKey = `${msg.id}::tr`;
+                            const isTrLoading = loadingAudioId === trPlayKey;
+                            const isTrPlaying = playingMessageId === trPlayKey;
+                            return (
+                              <div
+                                dir={getTextDir(tr.text, tr.lang)}
+                                className={`mt-2.5 border-t pt-2 text-sm leading-relaxed ${
+                                  isStudent
+                                    ? 'border-slate-200/90 text-slate-700'
+                                    : 'border-white/25 text-emerald-50'
+                                }`}
+                              >
+                                <div className="mb-1 flex items-center justify-between gap-2">
+                                  <p className={`text-[10px] font-semibold uppercase tracking-wide ${isStudent ? 'text-emerald-800' : 'text-emerald-100'}`}>
+                                    {tr.lang}
+                                  </p>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      isTrPlaying
+                                        ? onStopAudio()
+                                        : onPlayMessage(msg, {
+                                            text: tr.text,
+                                            language: tr.lang,
+                                            playKey: trPlayKey,
+                                          })
+                                    }
+                                    disabled={isTrLoading}
+                                    aria-label={
+                                      isTrPlaying
+                                        ? `Stop ${tr.lang} voice`
+                                        : `Listen in ${tr.lang}`
+                                    }
+                                    className={`no-print inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium transition-colors cursor-pointer disabled:opacity-60 whitespace-nowrap shrink-0 ${
+                                      isStudent
+                                        ? 'text-emerald-800 hover:bg-emerald-50'
+                                        : 'text-emerald-50 hover:bg-white/15'
+                                    }`}
+                                  >
+                                    {isTrLoading ? (
+                                      <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
+                                    ) : isTrPlaying ? (
+                                      <Square className="h-2.5 w-2.5 fill-current" aria-hidden="true" />
+                                    ) : (
+                                      <Volume2 className="h-3 w-3" aria-hidden="true" />
+                                    )}
+                                    <span>
+                                      {isTrLoading
+                                        ? 'Loading…'
+                                        : isTrPlaying
+                                          ? `Stop · ${playbackRate}×`
+                                          : 'Listen'}
+                                    </span>
+                                  </button>
+                                </div>
+                                <p className="whitespace-pre-wrap">{tr.text}</p>
+                              </div>
+                            );
+                          })()}
                         </motion.div>
 
                         {isStudent && (
@@ -666,7 +755,7 @@ export function TeachingStage({
                               {isLoadingAudio
                                 ? 'Loading voice…'
                                 : isPlaying
-                                  ? 'Stop audio'
+                                  ? `Stop · ${playbackRate}×`
                                   : 'Listen'}
                             </span>
                           </button>
@@ -753,18 +842,13 @@ export function TeachingStage({
                   transition={{ type: 'spring', stiffness: 400, damping: 28, mass: 0.8 }}
                   className="flex items-start gap-3.5"
                 >
-                  {!avatarBroken ? (
-                    <img
-                      src={STUDENT_AVATAR_URL}
-                      alt="Maya"
-                      referrerPolicy="no-referrer"
-                      className="h-9 w-9 rounded-full border border-slate-200 object-cover shrink-0"
-                    />
-                  ) : (
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-slate-200 bg-emerald-50 font-display text-sm font-semibold text-emerald-800">
-                      M
-                    </div>
-                  )}
+                  <MayaReactionAvatar
+                    mood="thinking"
+                    size="sm"
+                    avatarBroken={avatarBroken}
+                    onImageError={() => setAvatarBroken(true)}
+                    interactive={false}
+                  />
                   <div className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-600 inline-flex items-center gap-2.5">
                     <span className="inline-flex items-center gap-1" aria-hidden="true">
                       {[0, 0.14, 0.28].map((delay, i) => (
@@ -799,11 +883,8 @@ export function TeachingStage({
 
           {/* Error alerts */}
           {(error || micError || translationError) && (
-            <div
-              role="alert"
-              className="mx-5 mb-2 sm:mx-6 rounded-lg border border-red-200 bg-red-50 px-3.5 py-2 text-xs text-red-800"
-            >
-              {micError || translationError || error}
+            <div className="mx-4 mb-2 sm:mx-6">
+              <ConnectServerNotice message={micError || translationError || error || ''} />
             </div>
           )}
 
@@ -864,11 +945,15 @@ export function TeachingStage({
               disabled={busy}
               rows={3}
               placeholder={
-                questionNumber === 0
-                  ? `Explain ${lesson.topic} in ${lesson.language || 'your language'}, or tap Speak…`
-                  : 'Type your answer, speak aloud, or type "report" to finish…'
+                isAiTeacher
+                  ? questionNumber === 0
+                    ? `Ask Maya a question about ${lesson.topic} or say "ready" for Question 1…`
+                    : 'Type your answer, ask for clarity, speak aloud, or type "report"…'
+                  : questionNumber === 0
+                    ? `Explain ${lesson.topic} in ${lesson.language || 'your language'}, or tap Speak…`
+                    : 'Type your answer, speak aloud, or type "report" to finish…'
               }
-              aria-label="Your explanation"
+              aria-label={isAiTeacher ? 'Your question or answer' : 'Your explanation'}
               className="w-full resize-none rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm leading-relaxed text-slate-900 transition-colors focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20 disabled:opacity-60"
             />
 
@@ -951,6 +1036,35 @@ export function TeachingStage({
 
         {/* Right: Reference Panel (Progress / Lesson Text) */}
         <aside className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-4 lg:sticky lg:top-24">
+          {/* Live expressive companion reaction strip */}
+          <div className="mb-4 flex items-center gap-3 rounded-lg border border-slate-100 bg-slate-50/70 px-3 py-2.5">
+            <MayaReactionAvatar
+              mood={liveMayaMood}
+              size="lg"
+              avatarBroken={avatarBroken}
+              onImageError={() => setAvatarBroken(true)}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-display text-sm font-semibold text-slate-900 truncate">
+                  {isAiTeacher ? 'Maya · AI Teacher' : 'Maya · Student'}
+                </p>
+                <span className={`text-[11px] font-medium whitespace-nowrap ${liveMayaMoodMeta.captionClass}`}>
+                  {liveMayaMoodMeta.label}
+                </span>
+              </div>
+              <motion.p
+                key={`${liveMayaMood}-${liveMayaMoodMeta.caption}`}
+                initial={{ opacity: 0, y: 3 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.2 }}
+                className="mt-0.5 text-xs text-slate-600 truncate"
+              >
+                {liveMayaMoodMeta.caption}
+              </motion.p>
+            </div>
+          </div>
+
           <div
             className="flex items-center gap-1 rounded-lg bg-slate-100 p-1"
             role="tablist"

@@ -4,18 +4,21 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  Clock,
   Copy,
+  FileDown,
   Languages,
   Layers,
   Lightbulb,
   Loader2,
-  Printer,
   RefreshCw,
 } from 'lucide-react';
-import { CoachNote, LessonConfig, TeachingReport } from '../types';
+import { CoachNote, LessonConfig, QuizDifficulty, QuizQuestion, TeachingReport } from '../types';
 import { getTextDir } from '../data/languages';
 import { translateBatch } from '../lib/translate';
 import { LanguagePicker } from './LanguagePicker';
+import { QuizChallengeCard } from './QuizChallengeCard';
 
 interface ReportViewProps {
   lesson: LessonConfig;
@@ -23,12 +26,22 @@ interface ReportViewProps {
   questionsCompleted: number;
   durationSeconds?: number;
   coveredCount?: number;
+  coveredPoints?: string[];
+  pendingPoints?: string[];
+  studyKitSummary?: string[];
+  memoryHook?: string;
+  quiz?: QuizQuestion[] | null;
+  quizDifficulty: QuizDifficulty;
+  isLoadingQuiz?: boolean;
+  quizError?: string | null;
   syncedToCloud?: boolean;
   hasDialogue?: boolean;
   onPracticeAgain: () => void;
   onEditLesson: () => void;
   onBackToSession: () => void;
   onOpenStudyKit: () => void;
+  onChangeQuizDifficulty: (difficulty: QuizDifficulty) => void;
+  onGenerateQuiz: (force?: boolean, difficulty?: QuizDifficulty) => Promise<void>;
   onExplainWeakSpot: (point: string) => Promise<CoachNote>;
 }
 
@@ -38,15 +51,27 @@ export function ReportView({
   questionsCompleted,
   durationSeconds,
   coveredCount,
+  coveredPoints = [],
+  pendingPoints = [],
+  studyKitSummary = [],
+  memoryHook = '',
+  quiz = null,
+  quizDifficulty,
+  isLoadingQuiz = false,
+  quizError = null,
   syncedToCloud,
   hasDialogue = true,
   onPracticeAgain,
   onEditLesson,
   onBackToSession,
   onOpenStudyKit,
+  onChangeQuizDifficulty,
+  onGenerateQuiz,
   onExplainWeakSpot,
 }: ReportViewProps) {
+  const isAiTeacher = lesson.studyMode !== 'teach_back';
   const [copied, setCopied] = useState(false);
+  const [showLessonSummary, setShowLessonSummary] = useState(false);
   const [loadingPointIdx, setLoadingPointIdx] = useState<number | null>(null);
   const [coachNotes, setCoachNotes] = useState<Record<number, CoachNote>>({});
   const [coachError, setCoachError] = useState<string | null>(null);
@@ -179,11 +204,61 @@ export function ReportView({
     }
   };
 
+  const trimmedLesson = (lesson.lessonText || '').trim();
+  const lessonWordCount = trimmedLesson ? trimmedLesson.split(/\s+/).filter(Boolean).length : 0;
+  const readingMinutes = lessonWordCount / 200;
+  const lessonReadingTime =
+    lessonWordCount === 0
+      ? '0 min read'
+      : readingMinutes < 1
+        ? '< 1 min read'
+        : `${Math.ceil(readingMinutes)} min read`;
+
+  const exportedDateLabel = new Date().toLocaleDateString(undefined, {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+  });
+
+  const handleExportPdf = () => {
+    const previousTitle = document.title;
+    const slug = (lesson.topic || 'lesson')
+      .trim()
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-+|-+$/g, '')
+      .slice(0, 48);
+    document.title = `Teach-It-Back-${slug || 'Session'}-Report`;
+
+    let restored = false;
+    const restoreTitle = () => {
+      if (restored) return;
+      restored = true;
+      document.title = previousTitle;
+      window.removeEventListener('afterprint', restoreTitle);
+    };
+    window.addEventListener('afterprint', restoreTitle);
+    window.print();
+    setTimeout(restoreTitle, 1500);
+  };
+
   return (
-    <main className="mx-auto max-w-4xl px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
-      <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
+    <main className="print-report-shell mx-auto max-w-4xl px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+      <div className="print-report-card rounded-xl border border-slate-200 bg-white overflow-hidden">
+        {/* Print-only document masthead */}
+        <div className="hidden print:flex items-baseline justify-between border-b-2 border-emerald-700 px-8 pt-6 pb-3">
+          <div>
+            <p className="text-[11px] font-semibold uppercase tracking-widest text-emerald-700">
+              Teach It Back
+            </p>
+            <p className="text-xs text-slate-500">
+              Teaching Session Report &amp; Lesson Summary
+            </p>
+          </div>
+          <p className="text-xs text-slate-500">{exportedDateLabel}</p>
+        </div>
+
         {/* Top Score Summary */}
-        <section className="flex flex-col gap-5 border-b border-slate-200 p-4 sm:flex-row sm:items-end sm:justify-between sm:p-8">
+        <section className="print-avoid-break flex flex-col gap-5 border-b border-slate-200 p-4 sm:flex-row sm:items-end sm:justify-between sm:p-8">
           <div className="max-w-xl">
             <p className="text-xs font-medium text-slate-500">
               Class {lesson.studentClass || '—'} · {lesson.subject || '—'} ·{' '}
@@ -197,7 +272,7 @@ export function ReportView({
               {syncedToCloud ? ' · Synced to cloud' : ' · Saved locally'}
             </p>
             <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-slate-900">
-              Teaching report
+              {isAiTeacher ? 'Learning report' : 'Teaching report'}
             </h1>
             <p
               dir={getTextDir(activeReport.summary, activeLang)}
@@ -231,6 +306,14 @@ export function ReportView({
                       : `Translate to ${targetLang}`}
                 </span>
               </button>
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700/40 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
+              >
+                <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Export PDF</span>
+              </button>
               {translateError && (
                 <span role="alert" className="text-xs text-red-700">
                   {translateError}
@@ -261,11 +344,11 @@ export function ReportView({
 
         <div className="divide-y divide-slate-200">
           {/* What you explained well */}
-          <section className="p-4 sm:p-8">
+          <section className="print-avoid-break p-4 sm:p-8">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0" aria-hidden="true" />
               <h2 className="font-display text-xl font-semibold text-slate-900">
-                What you explained well
+                {isAiTeacher ? 'What you understood well' : 'What you explained well'}
               </h2>
             </div>
             {activeReport.explainedWell.length === 0 ? (
@@ -289,7 +372,7 @@ export function ReportView({
           </section>
 
           {/* What was wrong or missing */}
-          <section className="p-4 sm:p-8">
+          <section className="print-avoid-break p-4 sm:p-8">
             <div className="flex items-center gap-2">
               <AlertCircle className="h-5 w-5 text-amber-700 shrink-0" aria-hidden="true" />
               <h2 className="font-display text-xl font-semibold text-slate-900">
@@ -378,7 +461,7 @@ export function ReportView({
           </section>
 
           {/* What to revise */}
-          <section className="p-4 sm:p-8">
+          <section className="print-avoid-break p-4 sm:p-8">
             <div className="flex items-center gap-2">
               <BookOpen className="h-5 w-5 text-slate-700 shrink-0" aria-hidden="true" />
               <h2 className="font-display text-xl font-semibold text-slate-900">
@@ -413,7 +496,7 @@ export function ReportView({
 
           {/* Outside lesson notes if any */}
           {activeReport.outsideLessonNotes.length > 0 && (
-            <section className="bg-slate-50/50 p-4 sm:p-8">
+            <section className="print-avoid-break bg-slate-50/50 p-4 sm:p-8">
               <h2 className="font-display text-base font-semibold text-slate-900">
                 Mentioned outside lesson text
               </h2>
@@ -430,6 +513,115 @@ export function ReportView({
               </ul>
             </section>
           )}
+
+          {/* Quick multiple-choice quiz challenge */}
+          <QuizChallengeCard
+            lesson={lesson}
+            quiz={quiz}
+            difficulty={quizDifficulty}
+            isLoading={isLoadingQuiz}
+            error={quizError}
+            onChangeDifficulty={onChangeQuizDifficulty}
+            onGenerateQuiz={onGenerateQuiz}
+          />
+
+          {/* Lesson summary (toggleable on screen, always included in PDF export) */}
+          <section className="print-avoid-break p-4 sm:p-8">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <BookOpen className="h-5 w-5 text-emerald-700 shrink-0" aria-hidden="true" />
+                <h2 className="font-display text-xl font-semibold text-slate-900">
+                  Lesson summary
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-expanded={showLessonSummary}
+                onClick={() => setShowLessonSummary((prev) => !prev)}
+                className="no-print inline-flex items-center gap-1 text-xs font-medium text-emerald-800 hover:text-emerald-900 cursor-pointer whitespace-nowrap"
+              >
+                <span>{showLessonSummary ? 'Hide' : 'Preview (included in PDF)'}</span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 transition-transform ${showLessonSummary ? 'rotate-180' : ''}`}
+                  aria-hidden="true"
+                />
+              </button>
+            </div>
+
+            <div className={`${showLessonSummary ? 'block' : 'hidden'} print:block mt-4 space-y-4`}>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-700">
+                <span>
+                  <span className="font-semibold text-slate-900">Topic:</span> {lesson.topic}
+                </span>
+                <span>
+                  <span className="font-semibold text-slate-900">Class:</span> {lesson.studentClass || '—'}
+                </span>
+                <span>
+                  <span className="font-semibold text-slate-900">Subject:</span> {lesson.subject || '—'}
+                </span>
+                <span>
+                  <span className="font-semibold text-slate-900">Language:</span> {lesson.language || 'English'}
+                </span>
+                <span className="inline-flex items-center gap-1 tabular-nums">
+                  <Clock className="h-3 w-3 text-emerald-700" aria-hidden="true" />
+                  <span>{lessonReadingTime} · {lessonWordCount} {lessonWordCount === 1 ? 'word' : 'words'}</span>
+                </span>
+              </div>
+
+              {(coveredPoints.length > 0 || pendingPoints.length > 0) && (
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  {coveredPoints.length > 0 && (
+                    <div className="rounded-lg border border-emerald-200 bg-emerald-50/50 p-3.5">
+                      <p className="text-xs font-semibold text-emerald-900">Concepts covered</p>
+                      <ul className="mt-2 list-disc pl-4 space-y-1 text-xs text-slate-700">
+                        {coveredPoints.map((pt, idx) => (
+                          <li key={idx}>{pt}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                  {pendingPoints.length > 0 && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50/50 p-3.5">
+                      <p className="text-xs font-semibold text-amber-900">Still to reinforce</p>
+                      <ul className="mt-2 list-disc pl-4 space-y-1 text-xs text-slate-700">
+                        {pendingPoints.map((pt, idx) => (
+                          <li key={idx}>{pt}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {studyKitSummary.length > 0 && (
+                <div className="rounded-lg border border-slate-200 bg-white p-4">
+                  <p className="text-xs font-semibold text-slate-900">Key takeaways</p>
+                  <ul className="mt-2 list-disc pl-4 space-y-1.5 text-sm leading-relaxed text-slate-700">
+                    {studyKitSummary.map((line, idx) => (
+                      <li key={idx}>{line}</li>
+                    ))}
+                  </ul>
+                  {memoryHook && (
+                    <p className="mt-3 border-t border-slate-100 pt-2.5 text-xs text-emerald-900">
+                      <span className="font-semibold">Memory hook:</span> {memoryHook}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {trimmedLesson && (
+                <div className="rounded-lg border border-slate-200 bg-slate-50/60 p-4">
+                  <p className="text-xs font-semibold text-slate-900">Lesson passage</p>
+                  <p
+                    dir={getTextDir(trimmedLesson, lesson.language)}
+                    className="mt-2 whitespace-pre-wrap text-sm leading-relaxed text-slate-700"
+                  >
+                    {trimmedLesson}
+                  </p>
+                </div>
+              )}
+            </div>
+          </section>
         </div>
 
         {/* Actions */}
@@ -471,11 +663,11 @@ export function ReportView({
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
+              onClick={handleExportPdf}
               className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-100 cursor-pointer whitespace-nowrap"
             >
-              <Printer className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Print / PDF</span>
+              <FileDown className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Export PDF</span>
             </button>
           </div>
 

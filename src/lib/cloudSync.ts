@@ -262,6 +262,7 @@ export async function fetchCloudLessons(userId: string): Promise<LessonConfig[]>
         studentClass: String(data.studentClass || ''),
         language: String(data.language || 'English'),
         lessonText: String(data.lessonText || ''),
+        isFavorite: Boolean(data.isFavorite),
         isSaved: true,
         syncedToCloud: true,
       });
@@ -288,6 +289,7 @@ export async function saveCloudLesson(
         studentClass: clampStr(lesson.studentClass, 30),
         language: clampStr(lesson.language || 'English', 40) || 'English',
         lessonText: clampStr(lesson.lessonText || 'Lesson text', 12000) || 'Lesson text',
+        isFavorite: Boolean(lesson.isFavorite),
         updatedAt: serverTimestamp(),
       });
     } else {
@@ -299,6 +301,7 @@ export async function saveCloudLesson(
         studentClass: clampStr(lesson.studentClass, 30),
         language: clampStr(lesson.language || 'English', 40) || 'English',
         lessonText: clampStr(lesson.lessonText || 'Lesson text', 12000) || 'Lesson text',
+        isFavorite: Boolean(lesson.isFavorite),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown, Globe, Search } from 'lucide-react';
+import { Check, ChevronDown, Globe, Search, X } from 'lucide-react';
 import { WORLD_LANGUAGES, findLanguageMeta } from '../data/languages';
 
 interface LanguagePickerProps {
@@ -33,7 +33,9 @@ export function LanguagePicker({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const mobileSheetRef = useRef<HTMLDivElement | null>(null);
+  const desktopSearchRef = useRef<HTMLInputElement | null>(null);
+  const mobileSearchRef = useRef<HTMLInputElement | null>(null);
 
   const selectedMeta = useMemo(() => findLanguageMeta(value), [value]);
 
@@ -42,11 +44,20 @@ export function LanguagePicker({
       setQuery('');
       return;
     }
-    const timer = window.setTimeout(() => searchInputRef.current?.focus(), 20);
-    const onPointerDown = (e: MouseEvent) => {
-      if (!containerRef.current?.contains(e.target as Node)) {
-        setOpen(false);
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 640;
+    const timer = window.setTimeout(() => {
+      if (isMobile) {
+        mobileSearchRef.current?.focus();
+      } else {
+        desktopSearchRef.current?.focus();
       }
+    }, 30);
+
+    const onPointerDown = (e: MouseEvent) => {
+      const target = e.target as Node;
+      if (containerRef.current?.contains(target)) return;
+      if (mobileSheetRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -95,6 +106,84 @@ export function LanguagePicker({
     setOpen(false);
   };
 
+  const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' && trimmedQuery) {
+      e.preventDefault();
+      if (filtered.length > 0 && hasExactMatch) {
+        handleSelect(filtered[0].name);
+      } else if (filtered.length === 1) {
+        handleSelect(filtered[0].name);
+      } else {
+        handleSelect(trimmedQuery);
+      }
+    }
+  };
+
+  const listContent = (
+    <>
+      {trimmedQuery && !hasExactMatch && (
+        <button
+          type="button"
+          role="option"
+          aria-selected={false}
+          onClick={() => handleSelect(trimmedQuery)}
+          className="mb-1 flex w-full items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left text-xs font-medium text-emerald-900 hover:bg-emerald-100 cursor-pointer"
+        >
+          <span className="truncate">Use custom: “{trimmedQuery}”</span>
+          <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
+            Add
+          </span>
+        </button>
+      )}
+
+      {grouped.length === 0 ? (
+        <p className="px-3 py-6 text-center text-xs text-slate-500">
+          Press Enter or click above to use “{trimmedQuery}”.
+        </p>
+      ) : (
+        grouped.map((group) => (
+          <div key={group.region} className="mb-2 last:mb-0">
+            <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+              {group.region}
+            </p>
+            {group.items.map((lang) => {
+              const isSelected = value.trim().toLowerCase() === lang.name.toLowerCase();
+              return (
+                <button
+                  key={lang.name}
+                  type="button"
+                  role="option"
+                  aria-selected={isSelected}
+                  onClick={() => handleSelect(lang.name)}
+                  className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2.5 sm:py-2 text-left text-sm sm:text-xs transition-colors cursor-pointer ${
+                    isSelected
+                      ? 'bg-emerald-50 text-emerald-950 font-medium'
+                      : 'text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="flex min-w-0 items-baseline gap-2">
+                    <span className="truncate">{lang.name}</span>
+                    {lang.nativeName !== lang.name && (
+                      <span className="truncate text-xs sm:text-[11px] text-slate-500">
+                        {lang.nativeName}
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1.5">
+                    <span className="font-mono text-[10px] text-slate-400">
+                      {lang.bcp47}
+                    </span>
+                    {isSelected && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        ))
+      )}
+    </>
+  );
+
   return (
     <div ref={containerRef} className="relative">
       <button
@@ -140,105 +229,90 @@ export function LanguagePicker({
       </button>
 
       {open && (
-        <div
-          role="listbox"
-          aria-label="Languages"
-          className={`absolute z-40 mt-1.5 w-72 sm:w-80 overflow-hidden rounded-xl border border-[#d5dfd9] bg-white shadow-xl ${
-            align === 'right' ? 'right-0' : 'left-0'
-          }`}
-        >
-          <div className="border-b border-[#eef2ef] p-2.5">
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
-                aria-hidden="true"
-              />
-              <input
-                ref={searchInputRef}
-                type="text"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' && trimmedQuery) {
-                    e.preventDefault();
-                    if (filtered.length > 0 && hasExactMatch) {
-                      handleSelect(filtered[0].name);
-                    } else if (filtered.length === 1) {
-                      handleSelect(filtered[0].name);
-                    } else {
-                      handleSelect(trimmedQuery);
-                    }
-                  }
-                }}
-                placeholder="Search or type any language…"
-                className="w-full rounded-lg border border-[#d5dfd9] bg-[#f7faf8] py-1.5 pl-8 pr-3 text-xs text-[#10241c] focus:border-emerald-700 focus:bg-white focus:outline-none"
-              />
+        <>
+          {/* Mobile: full-width bottom sheet so nothing ever clips off-screen */}
+          <div
+            className="fixed inset-0 z-50 flex items-end bg-slate-950/50 backdrop-blur-[1px] sm:hidden"
+            onClick={() => setOpen(false)}
+          >
+            <div
+              ref={mobileSheetRef}
+              role="dialog"
+              aria-modal="true"
+              aria-label={ariaLabel}
+              onClick={(e) => e.stopPropagation()}
+              className="flex max-h-[82dvh] w-full flex-col overflow-hidden rounded-t-2xl border-t border-[#d5dfd9] bg-white shadow-2xl pb-[env(safe-area-inset-bottom)]"
+            >
+              <div className="flex items-center justify-between border-b border-[#eef2ef] px-4 py-3">
+                <span className="font-display text-sm font-semibold text-[#10241c]">
+                  Choose language
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close language picker"
+                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100 hover:text-slate-900 cursor-pointer"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
+              <div className="border-b border-[#eef2ef] p-3">
+                <div className="relative">
+                  <Search
+                    className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+                    aria-hidden="true"
+                  />
+                  <input
+                    ref={mobileSearchRef}
+                    type="text"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    onKeyDown={handleSearchKeyDown}
+                    placeholder="Search or type any language…"
+                    className="w-full rounded-lg border border-[#d5dfd9] bg-[#f7faf8] py-2 pl-9 pr-3 text-sm text-[#10241c] focus:border-emerald-700 focus:bg-white focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div
+                role="listbox"
+                aria-label="Languages"
+                className="flex-1 overflow-y-auto overscroll-contain p-2"
+              >
+                {listContent}
+              </div>
             </div>
           </div>
 
-          <div className="max-h-72 overflow-y-auto p-1.5">
-            {trimmedQuery && !hasExactMatch && (
-              <button
-                type="button"
-                role="option"
-                aria-selected={false}
-                onClick={() => handleSelect(trimmedQuery)}
-                className="mb-1 flex w-full items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-left text-xs font-medium text-emerald-900 hover:bg-emerald-100 cursor-pointer"
-              >
-                <span className="truncate">Use custom: “{trimmedQuery}”</span>
-                <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-emerald-800">
-                  Add
-                </span>
-              </button>
-            )}
-
-            {grouped.length === 0 ? (
-              <p className="px-3 py-6 text-center text-xs text-slate-500">
-                Press Enter or click above to use “{trimmedQuery}”.
-              </p>
-            ) : (
-              grouped.map((group) => (
-                <div key={group.region} className="mb-2 last:mb-0">
-                  <p className="px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                    {group.region}
-                  </p>
-                  {group.items.map((lang) => {
-                    const isSelected = value.trim().toLowerCase() === lang.name.toLowerCase();
-                    return (
-                      <button
-                        key={lang.name}
-                        type="button"
-                        role="option"
-                        aria-selected={isSelected}
-                        onClick={() => handleSelect(lang.name)}
-                        className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-emerald-50 text-emerald-950 font-medium'
-                            : 'text-slate-700 hover:bg-slate-50'
-                        }`}
-                      >
-                        <span className="flex min-w-0 items-baseline gap-2">
-                          <span className="truncate">{lang.name}</span>
-                          {lang.nativeName !== lang.name && (
-                            <span className="truncate text-[11px] text-slate-500">
-                              {lang.nativeName}
-                            </span>
-                          )}
-                        </span>
-                        <span className="flex shrink-0 items-center gap-1.5">
-                          <span className="font-mono text-[10px] text-slate-400">
-                            {lang.bcp47}
-                          </span>
-                          {isSelected && <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-              ))
-            )}
+          {/* Desktop: anchored popover clamped safely within viewport */}
+          <div
+            role="listbox"
+            aria-label="Languages"
+            className={`hidden sm:block absolute z-40 mt-1.5 w-80 max-w-[calc(100vw-2rem)] overflow-hidden rounded-xl border border-[#d5dfd9] bg-white shadow-xl ${
+              align === 'right' ? 'right-0' : 'left-0'
+            }`}
+          >
+            <div className="border-b border-[#eef2ef] p-2.5">
+              <div className="relative">
+                <Search
+                  className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                  aria-hidden="true"
+                />
+                <input
+                  ref={desktopSearchRef}
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={handleSearchKeyDown}
+                  placeholder="Search or type any language…"
+                  className="w-full rounded-lg border border-[#d5dfd9] bg-[#f7faf8] py-1.5 pl-8 pr-3 text-xs text-[#10241c] focus:border-emerald-700 focus:bg-white focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="max-h-72 overflow-y-auto p-1.5">
+              {listContent}
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   );

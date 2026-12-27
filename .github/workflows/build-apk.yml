@@ -61,13 +61,14 @@ jobs:
         env:
           INPUT_URL: ${{ github.event.inputs.server_url }}
           VAR_URL: ${{ vars.CAPACITOR_SERVER_URL }}
+          SECRET_URL: ${{ secrets.CAPACITOR_SERVER_URL }}
         run: |
-          API_BASE="$(echo "${INPUT_URL:-$VAR_URL}" | xargs)"
+          API_BASE="$(echo "${INPUT_URL:-${VAR_URL:-$SECRET_URL}}" | xargs | sed 's:/*$::')"
           if [ -n "$API_BASE" ]; then
-            echo "Building web assets with VITE_API_BASE_URL=$API_BASE"
+            echo "Building web assets with VITE_API_BASE_URL configured"
             VITE_API_BASE_URL="$API_BASE" npm run build
           else
-            echo "Building standalone web assets (set repo variable CAPACITOR_SERVER_URL to enable AI/voice/translation in the APK)"
+            echo "WARNING: CAPACITOR_SERVER_URL is empty (checked both Variables and Secrets). Building standalone web assets."
             npm run build
           fi
 

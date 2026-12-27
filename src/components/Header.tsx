@@ -1,5 +1,5 @@
 import { User } from 'firebase/auth';
-import { Cloud, Moon, Sun } from 'lucide-react';
+import { Cloud, Menu, Moon, Sun } from 'lucide-react';
 import { AppView } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
 import { useTheme } from '../hooks/useTheme';
@@ -13,6 +13,7 @@ interface HeaderProps {
   pendingRequestsCount?: number;
   onNavigate: (view: AppView) => void;
   onOpenAuth: () => void;
+  onOpenLibrary: () => void;
   onNewSession: () => void;
 }
 
@@ -25,6 +26,7 @@ export function Header({
   pendingRequestsCount = 0,
   onNavigate,
   onOpenAuth,
+  onOpenLibrary,
   onNewSession,
 }: HeaderProps) {
   const { isDark, toggleTheme } = useTheme();
@@ -129,6 +131,16 @@ export function Header({
           >
             {hasSession ? 'New' : 'Start'}
             <span className="hidden sm:inline">{hasSession ? ' session' : ' teaching'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onOpenLibrary}
+            aria-label="Open menu"
+            title="Menu"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#d5dfd9] bg-white text-[#10241c] shrink-0 transition-colors hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
+            <Menu className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>

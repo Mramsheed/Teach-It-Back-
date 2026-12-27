@@ -6,6 +6,7 @@ import {
   ChatMessage,
   CoachNote,
   LessonConfig,
+  QuizDifficulty,
   SessionRecord,
   StudyKit,
   TeachingReport,
@@ -20,6 +21,8 @@ import { ProgressView } from './components/ProgressView';
 import { ChatView } from './components/ChatView';
 import { AuthModal } from './components/AuthModal';
 import { StudyKitModal } from './components/StudyKitModal';
+import { LibraryDrawer, formatLessonLabel } from './components/LibraryDrawer';
+import { StickyNotesLayer } from './components/StickyNotesLayer';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { auth, testConnection } from './lib/firebase';
@@ -42,6 +45,20 @@ const STORAGE_HISTORY_KEY = 'teach_it_back_history_v1';
 const STORAGE_LESSON_KEY = 'teach_it_back_lesson_v1';
 const STORAGE_LIBRARY_KEY = 'teach_it_back_library_v1';
 const STORAGE_GOAL_KEY = 'teach_it_back_goal_v1';
+const STORAGE_PLAYBACK_RATE_KEY = 'teach_it_back_playback_rate_v1';
+const VALID_PLAYBACK_RATES = [0.75, 1, 1.25, 1.5] as const;
+
+function loadPlaybackRate(): number {
+  try {
+    const raw = Number(localStorage.getItem(STORAGE_PLAYBACK_RATE_KEY));
+    if (VALID_PLAYBACK_RATES.includes(raw as (typeof VALID_PLAYBACK_RATES)[number])) {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 1;
+}
 
 function makeId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -164,7 +181,12 @@ function mergeLessons(local: LessonConfig[], cloud: LessonConfig[]): LessonConfi
   const map = new Map<string, LessonConfig>();
   cloud.forEach((l) => map.set(l.id, { ...l, isSaved: true, syncedToCloud: true }));
   local.forEach((l) => {
-    if (!map.has(l.id)) map.set(l.id, { ...l, isSaved: true });
+    const existing = map.get(l.id);
+    if (!existing) {
+      map.set(l.id, { ...l, isSaved: true });
+    } else if (!l.syncedToCloud && l.isFavorite !== undefined) {
+      map.set(l.id, { ...existing, isFavorite: Boolean(l.isFavorite) });
+    }
   });
   return Array.from(map.values()).slice(0, 40);
 }
@@ -218,10 +240,12 @@ function AppContent() {
   const [isThinking, setIsThinking] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
   const [isGeneratingLesson, setIsGeneratingLesson] = useState(false);
-  const [isExtractingPhoto, setIsExtractingPhoto] = useState(false);
   const [isTranslatingLesson, setIsTranslatingLesson] = useState(false);
   const [studyKitOpen, setStudyKitOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const [studyKit, setStudyKit] = useState<StudyKit | null>(null);
+  const [studyKitDifficulty, setStudyKitDifficulty] = useState<QuizDifficulty | null>(null);
+  const [quizDifficulty, setQuizDifficulty] = useState<QuizDifficulty>('standard');
   const [isLoadingStudyKit, setIsLoadingStudyKit] = useState(false);
   const [studyKitError, setStudyKitError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -230,7 +254,23 @@ function AppContent() {
   const [playingMessageId, setPlayingMessageId] = useState<string | null>(null);
   const [loadingAudioId, setLoadingAudioId] = useState<string | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [playbackRate, setPlaybackRate] = useState<number>(() => loadPlaybackRate());
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_PLAYBACK_RATE_KEY, String(playbackRate));
+    } catch {
+      // Ignore storage errors
+    }
+    if (audioRef.current) {
+      audioRef.current.playbackRate = playbackRate;
+      if ('preservesPitch' in audioRef.current) {
+        audioRef.current.preservesPitch = true;
+      }
+    }
+  }, [playbackRate]);
   const audioUrlRef = useRef<string | null>(null);
+  const audioReqSeqRef = useRef(0);
 
   const historyRef = useRef(history);
   const savedLessonsRef = useRef(savedLessons);
@@ -417,6 +457,7 @@ function AppContent() {
   }, [authReady, user]);
 
   const stopAudio = useCallback(() => {
+    audioReqSeqRef.current += 1;
     if (audioRef.current) {
       audioRef.current.pause();
       audioRef.current.currentTime = 0;
@@ -451,14 +492,16 @@ function AppContent() {
 
   const handleSaveLessonToLibrary = useCallback(async () => {
     if (!lesson.topic.trim() || !lesson.lessonText.trim()) return;
-    const savedId =
-      lesson.id && !lesson.id.includes('custom') && lesson.isSaved
-        ? lesson.id
-        : `lesson-${makeId()}`;
+    const normalizedKey = formatLessonLabel(lesson).toLowerCase();
+    const existingMatch = savedLessonsRef.current.find(
+      (item) => formatLessonLabel(item).toLowerCase() === normalizedKey
+    );
+    const savedId = existingMatch?.id || `lesson-${makeId()}`;
     const entry: LessonConfig = {
       ...lesson,
       id: savedId,
       isSaved: true,
+      isFavorite: Boolean(existingMatch?.isFavorite ?? lesson.isFavorite),
       syncedToCloud: false,
     };
 
@@ -467,7 +510,7 @@ function AppContent() {
       const without = prev.filter((item) => item.id !== entry.id);
       return [entry, ...without].slice(0, 40);
     });
-    showToast(`Saved "${entry.topic}" to your lesson library.`);
+    showToast(`Saved "${formatLessonLabel(entry)}" to library.`);
 
     if (authReady && user) {
       try {
@@ -484,9 +527,49 @@ function AppContent() {
     }
   }, [authReady, dailyGoal, lesson, showToast, user]);
 
+  const handleToggleFavoriteLesson = useCallback(
+    async (id: string) => {
+      const target = savedLessonsRef.current.find((item) => item.id === id);
+      if (!target) return;
+      const updated: LessonConfig = {
+        ...target,
+        isFavorite: !target.isFavorite,
+        syncedToCloud: false,
+      };
+      setSavedLessons((prev) =>
+        prev.map((item) => (item.id === id ? updated : item))
+      );
+      if (lesson.id === id) {
+        setLesson((prev) => ({ ...prev, isFavorite: updated.isFavorite }));
+      }
+      showToast(
+        updated.isFavorite
+          ? `Added "${formatLessonLabel(updated)}" to favourites.`
+          : `Removed "${formatLessonLabel(updated)}" from favourites.`
+      );
+      if (authReady && user) {
+        try {
+          await ensureUserProfile(user, dailyGoal);
+          await saveCloudLesson(user.uid, updated);
+          setSavedLessons((prev) =>
+            prev.map((item) =>
+              item.id === id ? { ...item, syncedToCloud: true } : item
+            )
+          );
+        } catch (err) {
+          console.error('Cloud favourite update failed:', err);
+        }
+      }
+    },
+    [authReady, dailyGoal, lesson.id, showToast, user]
+  );
+
   const handleDeleteSavedLesson = useCallback(
     async (id: string) => {
       setSavedLessons((prev) => prev.filter((item) => item.id !== id));
+      setLesson((prev) =>
+        prev.id === id ? { ...prev, isSaved: false, isFavorite: false, syncedToCloud: false } : prev
+      );
       if (authReady && user) {
         try {
           await deleteCloudLesson(user.uid, id);
@@ -583,6 +666,11 @@ function AppContent() {
       const targetLesson = overrideLesson ?? lesson;
       if (overrideLesson) {
         setLesson(overrideLesson);
+        if (overrideLesson.lessonText !== lesson.lessonText) {
+          setStudyKit(null);
+          setStudyKitDifficulty(null);
+          setStudyKitError(null);
+        }
       }
       stopAudio();
       setIsStarting(true);
@@ -754,17 +842,26 @@ function AppContent() {
   );
 
   const handlePlayMessage = useCallback(
-    async (msg: ChatMessage) => {
+    async (
+      msg: ChatMessage,
+      override?: { text: string; language: string; playKey?: string }
+    ) => {
       stopAudio();
-      setLoadingAudioId(msg.id);
+      const reqSeq = audioReqSeqRef.current;
+      const targetText = (override?.text ?? msg.text).trim();
+      const targetLanguage = (override?.language ?? lesson.language).trim() || 'English';
+      const activeKey = override?.playKey ?? msg.id;
+      if (!targetText) return;
+
+      setLoadingAudioId(activeKey);
       setError(null);
       try {
         const res = await fetch(apiUrl('/api/tts'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            text: msg.text,
-            language: lesson.language,
+            text: targetText,
+            language: targetLanguage,
           }),
         });
         const data = await readApiJson<{
@@ -772,6 +869,7 @@ function AppContent() {
           mimeType?: string;
           error?: string;
         }>(res, 'Could not generate speech audio.');
+        if (reqSeq !== audioReqSeqRef.current) return;
         if (!res.ok || !data.audioBase64) {
           throw new Error(data.error || 'Could not generate speech audio.');
         }
@@ -786,19 +884,24 @@ function AppContent() {
         audioUrlRef.current = url;
 
         const audio = new Audio(url);
+        audio.playbackRate = playbackRate;
+        if ('preservesPitch' in audio) {
+          audio.preservesPitch = true;
+        }
         audioRef.current = audio;
         setLoadingAudioId(null);
-        setPlayingMessageId(msg.id);
+        setPlayingMessageId(activeKey);
 
         audio.onended = () => stopAudio();
         audio.onerror = () => stopAudio();
         await audio.play();
       } catch (err) {
+        if (reqSeq !== audioReqSeqRef.current) return;
         stopAudio();
         setError(err instanceof Error ? err.message : 'Could not play voice audio.');
       }
     },
-    [lesson.language, stopAudio]
+    [lesson.language, playbackRate, stopAudio]
   );
 
   const handleTranscribeFile = useCallback(
@@ -853,6 +956,8 @@ function AppContent() {
       }
       setLesson((prev) => ({ ...prev, id: 'custom', lessonText: data.lessonText || '' }));
       setStudyKit(null);
+      setStudyKitDifficulty(null);
+      setStudyKitError(null);
       showToast(`AI wrote a lesson for "${lesson.topic}".`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to generate lesson.');
@@ -861,46 +966,41 @@ function AppContent() {
     }
   }, [lesson.language, lesson.studentClass, lesson.subject, lesson.topic, showToast]);
 
-  const handleExtractLessonPhoto = useCallback(
-    async (file: File) => {
+  const handleApplyScannedText = useCallback(
+    ({
+      mode,
+      text,
+      topic,
+      subject,
+    }: {
+      mode: 'replace' | 'append';
+      text: string;
+      topic?: string;
+      subject?: string;
+    }) => {
+      const clean = text.trim();
+      if (!clean) return;
+      setLesson((prev) => ({
+        ...prev,
+        id: 'custom',
+        topic: topic?.trim() || prev.topic,
+        subject: subject?.trim() || prev.subject,
+        lessonText:
+          mode === 'append' && prev.lessonText.trim()
+            ? `${prev.lessonText.trim()}\n\n${clean}`
+            : clean,
+      }));
+      setStudyKit(null);
+      setStudyKitDifficulty(null);
+      setStudyKitError(null);
       setError(null);
-      setIsExtractingPhoto(true);
-      try {
-        const imageBase64 = await fileToBase64(file);
-        const res = await fetch(apiUrl('/api/ai/extract-lesson'), {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            imageBase64,
-            mimeType: file.type || 'image/jpeg',
-            language: lesson.language,
-          }),
-        });
-        const data = await readApiJson<{
-          topic?: string;
-          subject?: string;
-          lessonText?: string;
-          error?: string;
-        }>(res, 'Could not read text from that image.');
-        if (!res.ok || !data.lessonText) {
-          throw new Error(data.error || 'Could not read text from that image.');
-        }
-        setLesson((prev) => ({
-          ...prev,
-          id: 'custom',
-          topic: data.topic?.trim() || prev.topic,
-          subject: data.subject?.trim() || prev.subject,
-          lessonText: data.lessonText || prev.lessonText,
-        }));
-        setStudyKit(null);
-        showToast('Lesson text extracted from your photo.');
-      } catch (err) {
-        setError(err instanceof Error ? err.message : 'Failed to scan textbook photo.');
-      } finally {
-        setIsExtractingPhoto(false);
-      }
+      showToast(
+        mode === 'append'
+          ? 'Selected words appended to your lesson text.'
+          : 'Scanned lesson text applied.'
+      );
     },
-    [lesson.language, showToast]
+    [showToast]
   );
 
   const handleTranslateLesson = useCallback(async () => {
@@ -916,6 +1016,8 @@ function AppContent() {
         lessonText: result.translatedText,
       }));
       setStudyKit(null);
+      setStudyKitDifficulty(null);
+      setStudyKitError(null);
       showToast(`Lesson translated into ${target}.`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to translate lesson text.');
@@ -924,18 +1026,18 @@ function AppContent() {
     }
   }, [lesson.language, lesson.lessonText, showToast]);
 
-  const handleGenerateStudyKit = useCallback(
-    async (force = false) => {
+  const fetchStudyKit = useCallback(
+    async (force = false, difficultyOverride?: QuizDifficulty) => {
       if (!lesson.lessonText.trim()) return;
-      setStudyKitOpen(true);
-      if (studyKit && !force) return;
+      const targetDifficulty = difficultyOverride ?? quizDifficulty;
+      if (studyKit && !force && studyKitDifficulty === targetDifficulty) return;
       setStudyKitError(null);
       setIsLoadingStudyKit(true);
       try {
         const res = await fetch(apiUrl('/api/ai/study-kit'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ lesson }),
+          body: JSON.stringify({ lesson, difficulty: targetDifficulty }),
         });
         const data = await readApiJson<StudyKit & { error?: string }>(
           res,
@@ -945,13 +1047,23 @@ function AppContent() {
           throw new Error(data.error || 'Could not build study kit.');
         }
         setStudyKit(data);
+        setStudyKitDifficulty(targetDifficulty);
       } catch (err) {
         setStudyKitError(err instanceof Error ? err.message : 'Failed to build study kit.');
       } finally {
         setIsLoadingStudyKit(false);
       }
     },
-    [lesson, studyKit]
+    [lesson, quizDifficulty, studyKit, studyKitDifficulty]
+  );
+
+  const handleGenerateStudyKit = useCallback(
+    async (force = false) => {
+      if (!lesson.lessonText.trim()) return;
+      setStudyKitOpen(true);
+      await fetchStudyKit(force, quizDifficulty);
+    },
+    [fetchStudyKit, lesson.lessonText, quizDifficulty]
   );
 
   const handleExplainWeakSpot = useCallback(
@@ -1017,6 +1129,8 @@ function AppContent() {
     stopAudio();
     setError(null);
     setStudyKit(null);
+    setStudyKitDifficulty(null);
+    setStudyKitError(null);
     setLesson(record.lesson);
     const msgs = Array.isArray(record.messages) ? record.messages : [];
     setMessages(msgs);
@@ -1120,28 +1234,29 @@ function AppContent() {
           setView(next);
         }}
         onOpenAuth={() => setAuthModalOpen(true)}
+        onOpenLibrary={() => setLibraryOpen(true)}
         onNewSession={handleNewSession}
       />
 
       {view === 'setup' && (
         <LessonSetupView
           lesson={lesson}
-          savedLessons={savedLessons}
           isStarting={isStarting}
           isGeneratingLesson={isGeneratingLesson}
-          isExtractingPhoto={isExtractingPhoto}
+          isExtractingPhoto={false}
           isTranslatingLesson={isTranslatingLesson}
           error={error}
           onChangeLesson={(next) => {
             setLesson(next);
             if (next.lessonText !== lesson.lessonText) {
               setStudyKit(null);
+              setStudyKitDifficulty(null);
+              setStudyKitError(null);
             }
           }}
           onSaveLesson={handleSaveLessonToLibrary}
-          onDeleteSavedLesson={handleDeleteSavedLesson}
           onGenerateLesson={handleGenerateLesson}
-          onExtractLessonPhoto={handleExtractLessonPhoto}
+          onApplyScannedText={handleApplyScannedText}
           onTranslateLesson={handleTranslateLesson}
           onOpenStudyKit={() => handleGenerateStudyKit(false)}
           onStart={() => startSession()}
@@ -1172,6 +1287,8 @@ function AppContent() {
           }
           onPlayMessage={handlePlayMessage}
           onStopAudio={stopAudio}
+          playbackRate={playbackRate}
+          onChangePlaybackRate={setPlaybackRate}
           onViewReport={() => setView('report')}
           onTranscribeFile={handleTranscribeFile}
         />
@@ -1193,6 +1310,14 @@ function AppContent() {
           questionsCompleted={questionNumber}
           durationSeconds={activeReportMeta.durationSeconds}
           coveredCount={activeReportMeta.coveredCount}
+          coveredPoints={coveredPoints}
+          pendingPoints={pendingPoints}
+          studyKitSummary={studyKit?.summary}
+          memoryHook={studyKit?.memoryHook}
+          quiz={studyKit?.quiz ?? null}
+          quizDifficulty={quizDifficulty}
+          isLoadingQuiz={isLoadingStudyKit}
+          quizError={studyKitError}
           syncedToCloud={activeReportMeta.syncedToCloud}
           hasDialogue={messages.length > 0}
           onPracticeAgain={() => startSession()}
@@ -1202,6 +1327,8 @@ function AppContent() {
           }}
           onBackToSession={() => setView('session')}
           onOpenStudyKit={() => handleGenerateStudyKit(false)}
+          onChangeQuizDifficulty={setQuizDifficulty}
+          onGenerateQuiz={fetchStudyKit}
           onExplainWeakSpot={handleExplainWeakSpot}
         />
       )}
@@ -1245,6 +1372,35 @@ function AppContent() {
         error={studyKitError}
         onClose={() => setStudyKitOpen(false)}
         onRegenerate={() => handleGenerateStudyKit(true)}
+      />
+
+      <LibraryDrawer
+        isOpen={libraryOpen}
+        savedLessons={savedLessons}
+        activeLessonId={lesson.id}
+        onClose={() => setLibraryOpen(false)}
+        onSelectLesson={(selected) => {
+          stopAudio();
+          setError(null);
+          setLesson({ ...selected, studyMode: selected.studyMode ?? lesson.studyMode });
+          setStudyKit(null);
+          setStudyKitDifficulty(null);
+          setStudyKitError(null);
+          setView('setup');
+          setLibraryOpen(false);
+        }}
+        onToggleFavorite={handleToggleFavoriteLesson}
+        onDeleteLesson={handleDeleteSavedLesson}
+        onGoToSetup={() => {
+          stopAudio();
+          setError(null);
+          setView('setup');
+        }}
+      />
+
+      <StickyNotesLayer
+        lessonKey={(formatLessonLabel(lesson) || lesson.id).toLowerCase()}
+        onNotify={showToast}
       />
 
       <OfflineIndicator />
