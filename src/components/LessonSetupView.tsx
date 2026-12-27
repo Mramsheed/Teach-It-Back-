@@ -67,8 +67,8 @@ export function LessonSetupView({
   const canStart = lesson.topic.trim().length > 0 && lesson.lessonText.trim().length >= 30;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-12">
-      <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-stretch">
+    <main className="mx-auto max-w-6xl px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-12">
+      <div className="grid grid-cols-1 gap-7 sm:gap-10 lg:grid-cols-12 lg:items-stretch">
         {/* Left editorial column */}
         <section className="flex flex-col justify-between lg:col-span-5">
           <div>
@@ -152,7 +152,7 @@ export function LessonSetupView({
         </section>
 
         {/* Right setup form column */}
-        <section className="flex flex-col rounded-xl border border-[#d5dfd9] bg-white p-6 sm:p-8 lg:col-span-7">
+        <section className="flex flex-col rounded-xl border border-[#d5dfd9] bg-white p-4 sm:p-8 lg:col-span-7 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="font-display text-xl font-semibold text-[#10241c]">
               Set up your lesson
@@ -337,14 +337,14 @@ export function LessonSetupView({
                   disabled={!lesson.lessonText.trim() || !lesson.language.trim() || isGeneratingLesson || isExtractingPhoto || isTranslatingLesson}
                   onClick={onTranslateLesson}
                   title={`Translate lesson text into ${lesson.language || 'selected language'}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#10241c] whitespace-nowrap transition-colors hover:bg-emerald-50 hover:border-emerald-700/50 cursor-pointer disabled:opacity-50"
+                  className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#10241c] transition-colors hover:bg-emerald-50 hover:border-emerald-700/50 cursor-pointer disabled:opacity-50"
                 >
                   {isTranslatingLesson ? (
-                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" aria-hidden="true" />
+                    <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-emerald-700" aria-hidden="true" />
                   ) : (
-                    <Languages className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                    <Languages className="h-3.5 w-3.5 shrink-0 text-emerald-700" aria-hidden="true" />
                   )}
-                  <span>{isTranslatingLesson ? 'Translating…' : `Translate to ${lesson.language || 'language'}`}</span>
+                  <span className="truncate">{isTranslatingLesson ? 'Translating…' : `Translate to ${lesson.language || 'language'}`}</span>
                 </button>
 
                 <button

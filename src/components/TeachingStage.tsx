@@ -364,7 +364,7 @@ export function TeachingStage({
     totalConcepts > 0 ? Math.round((coveredPoints.length / totalConcepts) * 100) : 0;
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-6xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 lg:items-start">
         {/* Left: Main Dialogue & Voice Composer */}
         <section className="flex flex-col rounded-xl border border-slate-200 bg-white lg:col-span-8 min-h-[540px] lg:h-[calc(100vh-7.5rem)]">

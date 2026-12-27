@@ -71,7 +71,7 @@ export function StudyKitModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#10241c]/45 p-4 backdrop-blur-[2px]"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#10241c]/55 p-3 sm:p-4 backdrop-blur-[2px]"
       role="dialog"
       aria-modal="true"
       aria-labelledby="study-kit-title"
@@ -79,9 +79,9 @@ export function StudyKitModal({
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="relative flex w-full max-w-2xl max-h-[88vh] flex-col rounded-2xl border border-[#d5dfd9] bg-white shadow-xl overflow-hidden">
+      <div className="relative mx-auto flex w-full max-w-2xl max-h-[calc(100dvh-1.5rem)] sm:max-h-[88dvh] flex-col rounded-2xl border border-[#d5dfd9] bg-white shadow-xl overflow-hidden">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#e5ece8] px-6 py-5">
+        <div className="flex items-start justify-between gap-3 border-b border-[#e5ece8] px-4 py-4 sm:px-6 sm:py-5">
           <div className="min-w-0">
             <p className="text-xs font-medium text-emerald-800">
               AI Study Kit · Grounded in your lesson text
@@ -104,9 +104,9 @@ export function StudyKitModal({
         </div>
 
         {/* Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5ece8] px-6 py-3 bg-[#f7faf8]">
+        <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-[#e5ece8] px-4 py-3 sm:px-6 bg-[#f7faf8]">
           <div
-            className="flex items-center gap-1 rounded-lg bg-[#e6ece8] p-1"
+            className="flex flex-1 sm:flex-initial items-center gap-1 rounded-lg bg-[#e6ece8] p-1 min-w-0"
             role="tablist"
             aria-label="Study kit modes"
           >
@@ -121,7 +121,7 @@ export function StudyKitModal({
                 role="tab"
                 aria-selected={tab === id}
                 onClick={() => setTab(id)}
-                className={`rounded-md px-3 py-1.5 text-xs font-medium whitespace-nowrap transition-colors cursor-pointer ${
+                className={`flex-1 sm:flex-initial rounded-md px-2.5 sm:px-3 py-1.5 text-xs font-medium whitespace-nowrap text-center transition-colors cursor-pointer ${
                   tab === id
                     ? 'bg-white text-[#10241c] shadow-xs'
                     : 'text-slate-600 hover:text-[#10241c]'
@@ -144,7 +144,7 @@ export function StudyKitModal({
         </div>
 
         {/* Body */}
-        <div className="flex-1 overflow-y-auto px-6 py-6">
+        <div className="flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-6">
           {isLoading ? (
             <div className="flex flex-col items-center justify-center py-16 text-center">
               <Loader2 className="h-7 w-7 animate-spin text-emerald-700" aria-hidden="true" />

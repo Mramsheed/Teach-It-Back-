@@ -606,7 +606,7 @@ export function ChatView({
   }
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-6xl px-3.5 py-4 sm:px-6 sm:py-6 lg:px-8">
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 lg:items-start">
         {/* Left Sidebar: Friend Code + Tabs (Chats / Friends / Requests) */}
         <aside className="flex flex-col rounded-xl border border-[#d5dfd9] bg-white lg:col-span-4 min-h-[420px] lg:h-[calc(100vh-7.5rem)] overflow-hidden">
@@ -1385,7 +1385,7 @@ export function ChatView({
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-[#10241c]/45 p-4 backdrop-blur-[2px]"
+            className="fixed inset-0 z-50 flex items-center justify-center bg-[#10241c]/55 p-3 sm:p-4 backdrop-blur-[2px]"
             role="dialog"
             aria-modal="true"
             aria-labelledby="create-group-title"
@@ -1399,7 +1399,7 @@ export function ChatView({
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: 12, scale: 0.97 }}
               transition={{ type: 'spring', stiffness: 400, damping: 28 }}
-              className="relative w-full max-w-md rounded-2xl border border-[#d5dfd9] bg-white p-6 shadow-xl sm:p-7"
+              className="relative mx-auto w-full max-w-md max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-2xl border border-[#d5dfd9] bg-white p-5 shadow-xl sm:p-7"
             >
               <button
                 type="button"

@@ -15,6 +15,8 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    -webkit-text-size-adjust: 100%;
+    overflow-x: clip;
     color-scheme: light;
   }
 
@@ -27,6 +29,9 @@
   body {
     margin: 0;
     min-height: 100vh;
+    min-height: 100dvh;
+    overflow-x: clip;
+    padding-bottom: env(safe-area-inset-bottom);
     background-color: #f3f6f4;
     background-image: radial-gradient(rgba(16, 36, 28, 0.065) 1px, transparent 1px);
     background-size: 22px 22px;
@@ -59,6 +64,7 @@ html.dark .bg-slate-50\/60,
 html.dark .bg-slate-50\/50 {
   background-color: #16251f;
 }
+html.dark .bg-\[\#e6ece8\],
 html.dark .bg-\[\#eef2ef\],
 html.dark .bg-slate-100 {
   background-color: #1b2d26;
@@ -69,6 +75,8 @@ html.dark .bg-slate-200 {
 html.dark .bg-\[\#10241c\] {
   background-color: #1f3c31;
 }
+html.dark .bg-\[\#19382c\],
+html.dark .bg-\[\#1b3a2e\],
 html.dark .hover\:bg-\[\#19382c\]:hover {
   background-color: #284d3f;
 }
@@ -143,7 +151,8 @@ html.dark .border-amber-200,
 html.dark .border-amber-300 {
   border-color: rgba(251, 191, 36, 0.35);
 }
-html.dark .border-red-200 {
+html.dark .border-red-200,
+html.dark .border-red-300 {
   border-color: rgba(248, 113, 113, 0.35);
 }
 
@@ -190,8 +199,10 @@ html.dark .text-amber-800,
 html.dark .text-amber-900 {
   color: #fcd34d;
 }
+html.dark .text-red-600,
 html.dark .text-red-700,
-html.dark .text-red-800 {
+html.dark .text-red-800,
+html.dark .text-red-900 {
   color: #fca5a5;
 }
 html.dark .text-sky-800 {

@@ -41,7 +41,7 @@ export async function readApiJson<T>(
   if (looksLikeHtml) {
     if (isNativeCapacitorOrigin() && !API_BASE_URL) {
       throw new Error(
-        'This Android app needs a published server URL for AI, translation, and voice features. Publish the app, add CAPACITOR_SERVER_URL in GitHub repo variables, and rebuild the APK.'
+        'Connect your published server URL to use AI, translation, and voice features in this app.'
       );
     }
     throw new Error(`The server returned an unexpected response (HTTP ${res.status}). Please try again.`);

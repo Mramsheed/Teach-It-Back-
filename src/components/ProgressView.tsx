@@ -324,7 +324,7 @@ export function ProgressView({
   const goalPercent = Math.min(100, Math.round((stats.todayCount / Math.max(1, dailyGoal)) * 100));
 
   return (
-    <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+    <main className="mx-auto max-w-6xl px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
       {/* Page Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>

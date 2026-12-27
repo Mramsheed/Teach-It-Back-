@@ -180,10 +180,10 @@ export function ReportView({
   };
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
+    <main className="mx-auto max-w-4xl px-3.5 py-5 sm:px-6 sm:py-8 lg:px-8 lg:py-10">
       <div className="rounded-xl border border-slate-200 bg-white overflow-hidden">
         {/* Top Score Summary */}
-        <section className="flex flex-col gap-6 border-b border-slate-200 p-6 sm:flex-row sm:items-end sm:justify-between sm:p-8">
+        <section className="flex flex-col gap-5 border-b border-slate-200 p-4 sm:flex-row sm:items-end sm:justify-between sm:p-8">
           <div className="max-w-xl">
             <p className="text-xs font-medium text-slate-500">
               Class {lesson.studentClass || '—'} · {lesson.subject || '—'} ·{' '}
@@ -261,7 +261,7 @@ export function ReportView({
 
         <div className="divide-y divide-slate-200">
           {/* What you explained well */}
-          <section className="p-6 sm:p-8">
+          <section className="p-4 sm:p-8">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-5 w-5 text-emerald-700 shrink-0" aria-hidden="true" />
               <h2 className="font-display text-xl font-semibold text-slate-900">
@@ -289,7 +289,7 @@ export function ReportView({
           </section>
 
           {/* What was wrong or missing */}
-          <section className="p-6 sm:p-8">
+          <section className="p-4 sm:p-8">
             <div className="flex items-center gap-2">
               <AlertCircle className="h-5 w-5 text-amber-700 shrink-0" aria-hidden="true" />
               <h2 className="font-display text-xl font-semibold text-slate-900">
@@ -378,7 +378,7 @@ export function ReportView({
           </section>
 
           {/* What to revise */}
-          <section className="p-6 sm:p-8">
+          <section className="p-4 sm:p-8">
             <div className="flex items-center gap-2">
               <BookOpen className="h-5 w-5 text-slate-700 shrink-0" aria-hidden="true" />
               <h2 className="font-display text-xl font-semibold text-slate-900">
@@ -413,7 +413,7 @@ export function ReportView({
 
           {/* Outside lesson notes if any */}
           {activeReport.outsideLessonNotes.length > 0 && (
-            <section className="bg-slate-50/50 p-6 sm:p-8">
+            <section className="bg-slate-50/50 p-4 sm:p-8">
               <h2 className="font-display text-base font-semibold text-slate-900">
                 Mentioned outside lesson text
               </h2>

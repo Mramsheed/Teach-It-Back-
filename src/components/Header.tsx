@@ -47,12 +47,12 @@ export function Header({
     : '';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-[#d5dfd9] bg-white/95 backdrop-blur-sm">
-      <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-8 px-4 sm:px-6 lg:px-8">
+    <header className="sticky top-0 z-30 border-b border-[#d5dfd9] bg-white/95 pt-[env(safe-area-inset-top)] backdrop-blur-sm">
+      <div className="mx-auto flex h-14 sm:h-16 max-w-6xl items-center justify-between gap-2 sm:gap-6 px-3 sm:px-6 lg:px-8 min-w-0">
         <button
           type="button"
           onClick={() => onNavigate('setup')}
-          className="font-display text-xl font-bold tracking-tight text-[#10241c] whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700"
+          className="font-display text-base sm:text-xl font-bold tracking-tight text-[#10241c] whitespace-nowrap truncate min-w-0 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-emerald-700"
         >
           Teach It Back
         </button>
@@ -84,7 +84,7 @@ export function Header({
           })}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <PWAInstallButton />
           <button
             type="button"
@@ -102,7 +102,8 @@ export function Header({
           <button
             type="button"
             onClick={onOpenAuth}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-3 py-2 text-xs font-medium text-[#10241c] whitespace-nowrap shrink-0 transition-colors hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            aria-label={user ? 'Account settings' : 'Sign in'}
+            className="inline-flex h-8 sm:h-auto items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-2 sm:px-3 sm:py-2 text-xs font-medium text-[#10241c] whitespace-nowrap shrink-0 transition-colors hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
           >
             {user ? (
               <>
@@ -116,7 +117,7 @@ export function Header({
             ) : (
               <>
                 <Cloud className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                <span>Sign in</span>
+                <span className="hidden sm:inline">Sign in</span>
               </>
             )}
           </button>
@@ -124,9 +125,10 @@ export function Header({
           <button
             type="button"
             onClick={onNewSession}
-            className="rounded-lg bg-emerald-700 px-4 py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-emerald-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+            className="rounded-lg bg-emerald-700 px-2.5 sm:px-4 py-1.5 sm:py-2 text-xs sm:text-sm font-semibold text-white whitespace-nowrap shrink-0 transition-colors hover:bg-emerald-800 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
           >
-            {hasSession ? 'New session' : 'Start teaching'}
+            {hasSession ? 'New' : 'Start'}
+            <span className="hidden sm:inline">{hasSession ? ' session' : ' teaching'}</span>
           </button>
         </div>
       </div>
@@ -134,7 +136,7 @@ export function Header({
       {/* Compact single-row mobile nav */}
       <nav
         aria-label="Mobile navigation"
-        className="flex md:hidden items-center justify-around border-t border-[#e7ece9] px-2 py-2"
+        className="flex md:hidden items-center justify-between gap-0.5 border-t border-[#e7ece9] px-1.5 py-1.5 overflow-x-auto"
       >
         {navItems.map((item) => {
           const isActive = view === item.id;
@@ -144,7 +146,7 @@ export function Header({
               type="button"
               disabled={item.disabled}
               onClick={() => onNavigate(item.id)}
-              className={`px-3 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 rounded-md transition-colors disabled:opacity-40 ${
+              className={`flex-1 px-2 py-1.5 text-[11px] font-medium whitespace-nowrap text-center rounded-md transition-colors disabled:opacity-40 ${
                 isActive ? 'bg-emerald-50 text-emerald-900' : 'text-slate-600'
               }`}
             >
