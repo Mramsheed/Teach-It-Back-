@@ -1,7 +1,8 @@
 import { User } from 'firebase/auth';
-import { Cloud } from 'lucide-react';
+import { Cloud, Moon, Sun } from 'lucide-react';
 import { AppView } from '../types';
 import { PWAInstallButton } from './PWAInstallButton';
+import { useTheme } from '../hooks/useTheme';
 
 interface HeaderProps {
   view: AppView;
@@ -26,6 +27,7 @@ export function Header({
   onOpenAuth,
   onNewSession,
 }: HeaderProps) {
+  const { isDark, toggleTheme } = useTheme();
   const navItems: Array<{ id: AppView; label: string; disabled?: boolean }> = [
     { id: 'session', label: 'Session', disabled: !hasSession },
     { id: 'setup', label: 'Lesson' },
@@ -82,8 +84,21 @@ export function Header({
           })}
         </nav>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <PWAInstallButton />
+          <button
+            type="button"
+            onClick={toggleTheme}
+            aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-[#d5dfd9] bg-white text-[#10241c] shrink-0 transition-colors hover:bg-slate-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
+          >
+            {isDark ? (
+              <Sun className="h-4 w-4 text-amber-300" aria-hidden="true" />
+            ) : (
+              <Moon className="h-4 w-4 text-slate-600" aria-hidden="true" />
+            )}
+          </button>
           <button
             type="button"
             onClick={onOpenAuth}

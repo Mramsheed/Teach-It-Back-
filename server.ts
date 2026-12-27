@@ -1110,7 +1110,26 @@ Return a short encouraging title, a concise 2-sentence overview of their pattern
     });
   } else {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      plugins: [
+        {
+          name: 'disable-vite-client-hmr-ws',
+          enforce: 'post',
+          transform(code, id) {
+            const cleanId = id.split('?')[0].replace(/\\/g, '/');
+            if (!cleanId.endsWith('/vite/dist/client/client.mjs')) return null;
+            const replaced = code.replace(
+              /const transport = normalizeModuleRunnerTransport\(\(\(\) => \{[\s\S]*?\}\)\(\)\);/,
+              'const transport = normalizeModuleRunnerTransport({ async connect() {}, async disconnect() {}, async send() {} });'
+            );
+            return replaced !== code ? { code: replaced, map: null } : null;
+          },
+        },
+      ],
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        ws: false,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
