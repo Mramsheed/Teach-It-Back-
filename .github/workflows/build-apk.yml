@@ -89,6 +89,11 @@ jobs:
           fi
           npx cap sync android
 
+      - name: Apply custom app icon and splash screen
+        run: |
+          cp -r android-assets/res/* android/app/src/main/res/
+          find android/app/src/main/res -name "splash.png" -exec cp android-assets/splash.png {} \;
+
       - name: Enable microphone & internet permissions in AndroidManifest
         run: |
           node -e '

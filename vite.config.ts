@@ -19,7 +19,7 @@ export default defineConfig(() => {
           short_name: 'TeachItBack',
           description: 'Interactive study studio where you teach a curious younger student with live voice transcription, translation, and lesson-checked feedback.',
           theme_color: '#047857',
-          background_color: '#f7faf8',
+          background_color: '#F6F5E6',
           display: 'standalone',
           start_url: '/',
           scope: '/',

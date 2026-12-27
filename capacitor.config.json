@@ -3,7 +3,7 @@
   "appName": "Teach It Back",
   "webDir": "dist",
   "server": {
-    "url": "https://ais-pre-xqmfovabktxtxtlutwpxvr-1051408390781.asia-southeast1.run.app",
+    "androidScheme": "https",
     "cleartext": false,
     "allowNavigation": [
       "*.run.app",
@@ -14,6 +14,6 @@
   },
   "android": {
     "allowMixedContent": false,
-    "backgroundColor": "#047857"
+    "backgroundColor": "#F6F5E6"
   }
 }
