@@ -1,14 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertCircle,
   BookOpen,
   Check,
   CheckCircle2,
   Copy,
+  Languages,
+  Layers,
+  Lightbulb,
+  Loader2,
   Printer,
   RefreshCw,
 } from 'lucide-react';
-import { LessonConfig, TeachingReport } from '../types';
+import { CoachNote, LessonConfig, TeachingReport } from '../types';
+import { getTextDir } from '../data/languages';
+import { translateBatch } from '../lib/translate';
+import { LanguagePicker } from './LanguagePicker';
 
 interface ReportViewProps {
   lesson: LessonConfig;
@@ -17,9 +24,12 @@ interface ReportViewProps {
   durationSeconds?: number;
   coveredCount?: number;
   syncedToCloud?: boolean;
+  hasDialogue?: boolean;
   onPracticeAgain: () => void;
   onEditLesson: () => void;
   onBackToSession: () => void;
+  onOpenStudyKit: () => void;
+  onExplainWeakSpot: (point: string) => Promise<CoachNote>;
 }
 
 export function ReportView({
@@ -29,11 +39,106 @@ export function ReportView({
   durationSeconds,
   coveredCount,
   syncedToCloud,
+  hasDialogue = true,
   onPracticeAgain,
   onEditLesson,
   onBackToSession,
+  onOpenStudyKit,
+  onExplainWeakSpot,
 }: ReportViewProps) {
   const [copied, setCopied] = useState(false);
+  const [loadingPointIdx, setLoadingPointIdx] = useState<number | null>(null);
+  const [coachNotes, setCoachNotes] = useState<Record<number, CoachNote>>({});
+  const [coachError, setCoachError] = useState<string | null>(null);
+  const [targetLang, setTargetLang] = useState(() =>
+    (lesson.language || 'English').trim().toLowerCase() === 'english' ? 'Spanish' : 'English'
+  );
+  const [translatedReport, setTranslatedReport] = useState<{
+    lang: string;
+    data: TeachingReport;
+  } | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
+  const [isTranslating, setIsTranslating] = useState(false);
+  const [translateError, setTranslateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCoachNotes({});
+    setCoachError(null);
+    setLoadingPointIdx(null);
+    setTranslatedReport(null);
+    setShowOriginal(false);
+    setTranslateError(null);
+  }, [report]);
+
+  const activeReport =
+    translatedReport && !showOriginal ? translatedReport.data : report;
+  const activeLang =
+    translatedReport && !showOriginal ? translatedReport.lang : lesson.language;
+
+  const handleTranslateReport = async () => {
+    setTranslateError(null);
+    if (translatedReport && translatedReport.lang === targetLang) {
+      setShowOriginal((prev) => !prev);
+      return;
+    }
+    setIsTranslating(true);
+    try {
+      const flat: string[] = [report.summary];
+      report.explainedWell.forEach((e) => {
+        flat.push(e.point, e.evidence);
+      });
+      report.wrongOrMissing.forEach((w) => {
+        flat.push(w.point, w.detail, w.lessonQuote);
+      });
+      report.toRevise.forEach((r) => {
+        flat.push(r.topic, r.tip);
+      });
+      report.outsideLessonNotes.forEach((n) => flat.push(n));
+
+      const result = await translateBatch(flat, targetLang, 'auto');
+      let i = 0;
+      const next = () => result.translations[i++] ?? flat[i - 1] ?? '';
+
+      const translated: TeachingReport = {
+        score: report.score,
+        summary: next(),
+        explainedWell: report.explainedWell.map(() => ({
+          point: next(),
+          evidence: next(),
+        })),
+        wrongOrMissing: report.wrongOrMissing.map((w) => ({
+          point: next(),
+          issue: w.issue,
+          detail: next(),
+          lessonQuote: next(),
+        })),
+        toRevise: report.toRevise.map(() => ({
+          topic: next(),
+          tip: next(),
+        })),
+        outsideLessonNotes: report.outsideLessonNotes.map(() => next()),
+      };
+      setTranslatedReport({ lang: targetLang, data: translated });
+      setShowOriginal(false);
+    } catch (err) {
+      setTranslateError(err instanceof Error ? err.message : 'Could not translate report.');
+    } finally {
+      setIsTranslating(false);
+    }
+  };
+
+  const handleExplain = async (idx: number, point: string) => {
+    setCoachError(null);
+    setLoadingPointIdx(idx);
+    try {
+      const note = await onExplainWeakSpot(point);
+      setCoachNotes((prev) => ({ ...prev, [idx]: note }));
+    } catch (err) {
+      setCoachError(err instanceof Error ? err.message : 'Could not explain that point.');
+    } finally {
+      setLoadingPointIdx(null);
+    }
+  };
 
   const scorePercent = Math.max(0, Math.min(100, (report.score / 10) * 100));
   const scoreLabel =
@@ -48,13 +153,13 @@ export function ReportView({
       `Teach It Back Report — ${lesson.topic} (Class ${lesson.studentClass} · ${lesson.subject})`,
       `Score: ${report.score}/10 (${scoreLabel})`,
       '',
-      report.summary,
+      activeReport.summary,
       '',
       'What you explained well:',
-      ...report.explainedWell.map((item) => `- ${item.point}: ${item.evidence}`),
+      ...activeReport.explainedWell.map((item) => `- ${item.point}: ${item.evidence}`),
       '',
       'What was wrong or missing:',
-      ...report.wrongOrMissing.map(
+      ...activeReport.wrongOrMissing.map(
         (item) =>
           `- [${item.issue}] ${item.point}: ${item.detail}${
             item.lessonQuote ? ` (Lesson: "${item.lessonQuote}")` : ''
@@ -62,7 +167,7 @@ export function ReportView({
       ),
       '',
       'What to revise:',
-      ...report.toRevise.map((item) => `- ${item.topic}: ${item.tip}`),
+      ...activeReport.toRevise.map((item) => `- ${item.topic}: ${item.tip}`),
     ];
 
     try {
@@ -94,9 +199,44 @@ export function ReportView({
             <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-slate-900">
               Teaching report
             </h1>
-            <p className="mt-3 text-base leading-relaxed text-slate-600">
-              {report.summary}
+            <p
+              dir={getTextDir(activeReport.summary, activeLang)}
+              className="mt-3 text-base leading-relaxed text-slate-600"
+            >
+              {activeReport.summary}
             </p>
+            <div className="no-print mt-4 flex flex-wrap items-center gap-2">
+              <LanguagePicker
+                value={targetLang}
+                onChange={setTargetLang}
+                compact
+                ariaLabel="Report translation language"
+              />
+              <button
+                type="button"
+                disabled={isTranslating}
+                onClick={handleTranslateReport}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#10241c] hover:bg-emerald-50 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+              >
+                {isTranslating ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" aria-hidden="true" />
+                ) : (
+                  <Languages className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                )}
+                <span>
+                  {isTranslating
+                    ? 'Translating…'
+                    : translatedReport && translatedReport.lang === targetLang && !showOriginal
+                      ? 'Show original'
+                      : `Translate to ${targetLang}`}
+                </span>
+              </button>
+              {translateError && (
+                <span role="alert" className="text-xs text-red-700">
+                  {translateError}
+                </span>
+              )}
+            </div>
           </div>
 
           <div className="shrink-0 sm:text-right">
@@ -128,13 +268,13 @@ export function ReportView({
                 What you explained well
               </h2>
             </div>
-            {report.explainedWell.length === 0 ? (
+            {activeReport.explainedWell.length === 0 ? (
               <p className="mt-3 text-sm text-slate-500">
                 Not enough explanation yet to list strong points. Try explaining the core ideas in your own words.
               </p>
             ) : (
-              <ul className="mt-4 divide-y divide-slate-100">
-                {report.explainedWell.map((item, idx) => (
+              <ul className="mt-4 divide-y divide-slate-100" dir={getTextDir(activeReport.summary, activeLang)}>
+                {activeReport.explainedWell.map((item, idx) => (
                   <li key={idx} className="py-3.5 first:pt-0 last:pb-0">
                     <h3 className="text-sm font-semibold text-slate-900">
                       {item.point}
@@ -156,35 +296,83 @@ export function ReportView({
                 What was wrong or missing
               </h2>
             </div>
-            {report.wrongOrMissing.length === 0 ? (
+            {coachError && (
+              <p role="alert" className="mt-3 text-xs text-red-700">
+                {coachError}
+              </p>
+            )}
+            {activeReport.wrongOrMissing.length === 0 ? (
               <p className="mt-3 text-sm text-emerald-800">
                 Nothing major was wrong or missing compared to your lesson text.
               </p>
             ) : (
-              <ul className="mt-4 divide-y divide-slate-100">
-                {report.wrongOrMissing.map((item, idx) => (
-                  <li key={idx} className="py-4 first:pt-0 last:pb-0">
-                    <div className="flex flex-wrap items-baseline gap-2">
-                      <h3 className="text-sm font-semibold text-slate-900">
-                        {item.point}
-                      </h3>
-                      <span className="text-xs font-medium text-amber-800 capitalize">
-                        · {item.issue}
-                      </span>
-                    </div>
-                    <p className="mt-1 text-sm leading-relaxed text-slate-600">
-                      {item.detail}
-                    </p>
-                    {item.lessonQuote && (
-                      <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs leading-relaxed text-slate-700">
-                        <span className="font-semibold text-slate-900">
-                          From your lesson:
-                        </span>{' '}
-                        “{item.lessonQuote}”
+              <ul className="mt-4 divide-y divide-slate-100" dir={getTextDir(activeReport.summary, activeLang)}>
+                {activeReport.wrongOrMissing.map((item, idx) => {
+                  const note = coachNotes[idx];
+                  const isLoadingNote = loadingPointIdx === idx;
+                  return (
+                    <li key={idx} className="py-4 first:pt-0 last:pb-0">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div className="flex flex-wrap items-baseline gap-2">
+                          <h3 className="text-sm font-semibold text-slate-900">
+                            {item.point}
+                          </h3>
+                          <span className="text-xs font-medium text-amber-800 capitalize">
+                            · {item.issue}
+                          </span>
+                        </div>
+                        {!note && (
+                          <button
+                            type="button"
+                            disabled={isLoadingNote}
+                            onClick={() => handleExplain(idx, item.point)}
+                            className="no-print inline-flex items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-2.5 py-1 text-xs font-medium text-[#10241c] hover:bg-emerald-50 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                          >
+                            {isLoadingNote ? (
+                              <Loader2 className="h-3 w-3 animate-spin text-emerald-700" aria-hidden="true" />
+                            ) : (
+                              <Lightbulb className="h-3 w-3 text-emerald-700" aria-hidden="true" />
+                            )}
+                            <span>{isLoadingNote ? 'Explaining…' : 'Explain simply'}</span>
+                          </button>
+                        )}
+                      </div>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-600">
+                        {item.detail}
                       </p>
-                    )}
-                  </li>
-                ))}
+                      {item.lessonQuote && (
+                        <p className="mt-2 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs leading-relaxed text-slate-700">
+                          <span className="font-semibold text-slate-900">
+                            From your lesson:
+                          </span>{' '}
+                          “{item.lessonQuote}”
+                        </p>
+                      )}
+                      {note && (
+                        <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50/50 p-4 text-sm">
+                          <p className="font-display font-semibold text-[#10241c]">
+                            {note.title}
+                          </p>
+                          <p className="mt-1 text-slate-700 leading-relaxed">
+                            {note.explanation}
+                          </p>
+                          {note.analogy && (
+                            <p className="mt-2 text-xs text-emerald-900">
+                              <span className="font-semibold">Analogy:</span> {note.analogy}
+                            </p>
+                          )}
+                          {Array.isArray(note.steps) && note.steps.length > 0 && (
+                            <ul className="mt-2 space-y-1 text-xs text-slate-700 list-disc pl-4">
+                              {note.steps.map((s, sIdx) => (
+                                <li key={sIdx}>{s}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      )}
+                    </li>
+                  );
+                })}
               </ul>
             )}
           </section>
@@ -197,13 +385,16 @@ export function ReportView({
                 What to revise
               </h2>
             </div>
-            {report.toRevise.length === 0 ? (
+            {activeReport.toRevise.length === 0 ? (
               <p className="mt-3 text-sm text-slate-500">
                 Review the lesson once more to lock it in.
               </p>
             ) : (
-              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                {report.toRevise.map((item, idx) => (
+              <div
+                dir={getTextDir(activeReport.summary, activeLang)}
+                className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2"
+              >
+                {activeReport.toRevise.map((item, idx) => (
                   <div
                     key={idx}
                     className="rounded-lg border border-slate-200 bg-slate-50/60 p-4"
@@ -221,7 +412,7 @@ export function ReportView({
           </section>
 
           {/* Outside lesson notes if any */}
-          {report.outsideLessonNotes.length > 0 && (
+          {activeReport.outsideLessonNotes.length > 0 && (
             <section className="bg-slate-50/50 p-6 sm:p-8">
               <h2 className="font-display text-base font-semibold text-slate-900">
                 Mentioned outside lesson text
@@ -229,8 +420,11 @@ export function ReportView({
               <p className="mt-1 text-xs text-slate-500">
                 These details were not counted in your score because they are not in the pasted textbook passage:
               </p>
-              <ul className="mt-3 space-y-1.5 text-sm text-slate-700 list-disc pl-5">
-                {report.outsideLessonNotes.map((note, idx) => (
+              <ul
+                dir={getTextDir(activeReport.summary, activeLang)}
+                className="mt-3 space-y-1.5 text-sm text-slate-700 list-disc pl-5"
+              >
+                {activeReport.outsideLessonNotes.map((note, idx) => (
                   <li key={idx}>{note}</li>
                 ))}
               </ul>
@@ -241,13 +435,15 @@ export function ReportView({
         {/* Actions */}
         <footer className="no-print flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 bg-slate-50 px-6 py-4 sm:px-8">
           <div className="flex flex-wrap items-center gap-2.5">
-            <button
-              type="button"
-              onClick={onBackToSession}
-              className="text-sm font-medium text-slate-700 hover:text-slate-900 underline underline-offset-4 cursor-pointer whitespace-nowrap mr-1"
-            >
-              Back to dialogue
-            </button>
+            {hasDialogue && (
+              <button
+                type="button"
+                onClick={onBackToSession}
+                className="text-sm font-medium text-slate-700 hover:text-slate-900 underline underline-offset-4 cursor-pointer whitespace-nowrap mr-1"
+              >
+                Back to dialogue
+              </button>
+            )}
             <button
               type="button"
               onClick={handleCopy}
@@ -264,6 +460,14 @@ export function ReportView({
                   <span>Copy report</span>
                 </>
               )}
+            </button>
+            <button
+              type="button"
+              onClick={onOpenStudyKit}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-700/40 bg-emerald-50 px-3.5 py-2 text-xs font-semibold text-emerald-900 hover:bg-emerald-100 cursor-pointer whitespace-nowrap"
+            >
+              <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Flashcards & quiz</span>
             </button>
             <button
               type="button"

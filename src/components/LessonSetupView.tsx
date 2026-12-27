@@ -1,20 +1,39 @@
-import { useState } from 'react';
-import { ArrowRight, BookOpen, Bookmark, Trash2 } from 'lucide-react';
+import { ChangeEvent, useRef, useState } from 'react';
+import {
+  ArrowRight,
+  BookOpen,
+  Bookmark,
+  Camera,
+  Languages,
+  Layers,
+  Loader2,
+  Trash2,
+  Wand2,
+} from 'lucide-react';
 import { LessonConfig } from '../types';
 import {
   PHOTOSYNTHESIS_HERO_URL,
   SAMPLE_LESSONS,
   STUDENT_AVATAR_URL,
 } from '../data/sampleLessons';
+import { getTextDir } from '../data/languages';
+import { LanguagePicker } from './LanguagePicker';
 
 interface LessonSetupViewProps {
   lesson: LessonConfig;
   savedLessons: LessonConfig[];
   isStarting: boolean;
+  isGeneratingLesson: boolean;
+  isExtractingPhoto: boolean;
+  isTranslatingLesson: boolean;
   error: string | null;
   onChangeLesson: (next: LessonConfig) => void;
   onSaveLesson: () => void;
   onDeleteSavedLesson: (id: string) => void;
+  onGenerateLesson: () => void;
+  onExtractLessonPhoto: (file: File) => void;
+  onTranslateLesson: () => void;
+  onOpenStudyKit: () => void;
   onStart: () => void;
 }
 
@@ -22,14 +41,28 @@ export function LessonSetupView({
   lesson,
   savedLessons,
   isStarting,
+  isGeneratingLesson,
+  isExtractingPhoto,
+  isTranslatingLesson,
   error,
   onChangeLesson,
   onSaveLesson,
   onDeleteSavedLesson,
+  onGenerateLesson,
+  onExtractLessonPhoto,
+  onTranslateLesson,
+  onOpenStudyKit,
   onStart,
 }: LessonSetupViewProps) {
   const [heroBroken, setHeroBroken] = useState(false);
   const [avatarBroken, setAvatarBroken] = useState(false);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const handlePhotoChange = (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (file) onExtractLessonPhoto(file);
+  };
 
   const canStart = lesson.topic.trim().length > 0 && lesson.lessonText.trim().length >= 30;
 
@@ -232,37 +265,102 @@ export function LessonSetupView({
               >
                 Language
               </label>
-              <input
+              <LanguagePicker
                 id="language"
-                type="text"
                 value={lesson.language}
-                onChange={(e) =>
+                onChange={(nextLang) =>
                   onChangeLesson({
                     ...lesson,
                     id: 'custom',
-                    language: e.target.value,
+                    language: nextLang,
                   })
                 }
-                placeholder="e.g. English"
-                className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 transition-colors focus:border-emerald-700 focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
+                placeholder="Any language or dialect"
+                ariaLabel="Session language"
               />
             </div>
           </div>
 
           <div className="mt-5 flex flex-1 flex-col">
-            <div className="flex items-center justify-between gap-2">
-              <label
-                htmlFor="lessonText"
-                className="block text-sm font-medium text-slate-800"
-              >
-                Lesson text
-              </label>
-              <span className="font-mono text-xs text-slate-500 tabular-nums">
-                {lesson.lessonText.trim().split(/\s+/).filter(Boolean).length} words
-              </span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <label
+                  htmlFor="lessonText"
+                  className="block text-sm font-medium text-[#10241c]"
+                >
+                  Lesson text
+                </label>
+                <span className="font-mono text-xs text-slate-500 tabular-nums">
+                  {lesson.lessonText.trim().split(/\s+/).filter(Boolean).length} words
+                </span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={!lesson.topic.trim() || isGeneratingLesson || isExtractingPhoto || isTranslatingLesson}
+                  onClick={onGenerateLesson}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#10241c] whitespace-nowrap transition-colors hover:bg-emerald-50 hover:border-emerald-700/50 cursor-pointer disabled:opacity-50"
+                >
+                  {isGeneratingLesson ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" aria-hidden="true" />
+                  ) : (
+                    <Wand2 className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                  )}
+                  <span>{isGeneratingLesson ? 'Writing…' : 'Write with AI'}</span>
+                </button>
+
+                <input
+                  ref={photoInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={handlePhotoChange}
+                  className="hidden"
+                  aria-hidden="true"
+                />
+                <button
+                  type="button"
+                  disabled={isGeneratingLesson || isExtractingPhoto || isTranslatingLesson}
+                  onClick={() => photoInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#10241c] whitespace-nowrap transition-colors hover:bg-emerald-50 hover:border-emerald-700/50 cursor-pointer disabled:opacity-50"
+                >
+                  {isExtractingPhoto ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" aria-hidden="true" />
+                  ) : (
+                    <Camera className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                  )}
+                  <span>{isExtractingPhoto ? 'Scanning…' : 'Scan photo'}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!lesson.lessonText.trim() || !lesson.language.trim() || isGeneratingLesson || isExtractingPhoto || isTranslatingLesson}
+                  onClick={onTranslateLesson}
+                  title={`Translate lesson text into ${lesson.language || 'selected language'}`}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#10241c] whitespace-nowrap transition-colors hover:bg-emerald-50 hover:border-emerald-700/50 cursor-pointer disabled:opacity-50"
+                >
+                  {isTranslatingLesson ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-700" aria-hidden="true" />
+                  ) : (
+                    <Languages className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                  )}
+                  <span>{isTranslatingLesson ? 'Translating…' : `Translate to ${lesson.language || 'language'}`}</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={!canStart || isGeneratingLesson || isExtractingPhoto || isTranslatingLesson}
+                  onClick={onOpenStudyKit}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#d5dfd9] bg-white px-2.5 py-1.5 text-xs font-medium text-[#10241c] whitespace-nowrap transition-colors hover:bg-emerald-50 hover:border-emerald-700/50 cursor-pointer disabled:opacity-50"
+                >
+                  <Layers className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                  <span>Study kit</span>
+                </button>
+              </div>
             </div>
             <textarea
               id="lessonText"
+              dir={getTextDir(lesson.lessonText, lesson.language)}
               value={lesson.lessonText}
               onChange={(e) =>
                 onChangeLesson({
@@ -272,7 +370,7 @@ export function LessonSetupView({
                 })
               }
               rows={9}
-              placeholder="Paste the textbook lesson here..."
+              placeholder="Paste the textbook lesson here in any language..."
               className="mt-1.5 flex-1 min-h-[210px] w-full resize-y rounded-lg border border-slate-300 bg-slate-50/60 px-3.5 py-3 text-sm leading-relaxed text-slate-900 transition-colors focus:border-emerald-700 focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-700/20"
             />
             <p className="mt-2 text-xs text-slate-500">

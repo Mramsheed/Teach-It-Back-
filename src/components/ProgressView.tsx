@@ -4,10 +4,12 @@ import {
   ArrowRight,
   Cloud,
   Download,
+  Loader2,
   RefreshCw,
   Search,
   Trash2,
   Upload,
+  Wand2,
 } from 'lucide-react';
 import {
   Area,
@@ -20,7 +22,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { SessionRecord } from '../types';
+import { CoachNote, SessionRecord } from '../types';
 
 interface ProgressViewProps {
   records: SessionRecord[];
@@ -36,31 +38,28 @@ interface ProgressViewProps {
   onSyncNow: () => void;
   onExportBackup: () => void;
   onImportBackup: (file: File) => void;
+  onBuildStudyPlan: (summary: string) => Promise<CoachNote>;
 }
 
 type SortKey = 'newest' | 'highest' | 'lowest';
 
 function formatShortDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-    });
-  } catch {
-    return iso;
-  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+  });
 }
 
 function formatFullDate(iso: string): string {
-  try {
-    return new Date(iso).toLocaleDateString(undefined, {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric',
-    });
-  } catch {
-    return iso;
-  }
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 }
 
 function formatDuration(seconds?: number): string {
@@ -80,9 +79,15 @@ function dayKey(date: Date): string {
 
 function computeStreak(records: SessionRecord[]): number {
   if (records.length === 0) return 0;
-  const activeDays = new Set(records.map((r) => dayKey(new Date(r.createdAt))));
+  const activeDays = new Set<string>();
+  records.forEach((r) => {
+    const d = new Date(r.createdAt);
+    if (!Number.isNaN(d.getTime())) {
+      activeDays.add(dayKey(d));
+    }
+  });
   const today = new Date();
-  let cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const cursor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
   if (!activeDays.has(dayKey(cursor))) {
     cursor.setDate(cursor.getDate() - 1);
   }
@@ -108,6 +113,7 @@ export function ProgressView({
   onSyncNow,
   onExportBackup,
   onImportBackup,
+  onBuildStudyPlan,
 }: ProgressViewProps) {
   const [search, setSearch] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('all');
@@ -115,6 +121,9 @@ export function ProgressView({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [confirmClearAll, setConfirmClearAll] = useState(false);
   const [activeTab, setActiveTab] = useState<'sessions' | 'topics' | 'revise'>('sessions');
+  const [coachPlan, setCoachPlan] = useState<CoachNote | null>(null);
+  const [isLoadingPlan, setIsLoadingPlan] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const stats = useMemo(() => {
@@ -131,9 +140,10 @@ export function ProgressView({
       );
     });
     const todayStr = dayKey(new Date());
-    const todayCount = records.filter(
-      (r) => dayKey(new Date(r.createdAt)) === todayStr
-    ).length;
+    const todayCount = records.filter((r) => {
+      const d = new Date(r.createdAt);
+      return !Number.isNaN(d.getTime()) && dayKey(d) === todayStr;
+    }).length;
 
     return {
       total,
@@ -186,8 +196,11 @@ export function ProgressView({
   const heatmapDays = useMemo(() => {
     const counts = new Map<string, number>();
     records.forEach((r) => {
-      const k = dayKey(new Date(r.createdAt));
-      counts.set(k, (counts.get(k) || 0) + 1);
+      const d = new Date(r.createdAt);
+      if (!Number.isNaN(d.getTime())) {
+        const k = dayKey(d);
+        counts.set(k, (counts.get(k) || 0) + 1);
+      }
     });
     const days: Array<{ key: string; label: string; count: number }> = [];
     for (let i = 13; i >= 0; i--) {
@@ -213,12 +226,14 @@ export function ProgressView({
         attempts: number;
         bestScore: number;
         latestScore: number;
+        latestMs: number;
         latestRecord: SessionRecord;
         coveredSet: Set<string>;
       }
     >();
     records.forEach((r) => {
       const key = `${r.lesson.topic.trim().toLowerCase()}|${(r.lesson.subject || '').trim().toLowerCase()}`;
+      const recMs = new Date(r.createdAt).getTime() || 0;
       const existing = map.get(key);
       if (!existing) {
         map.set(key, {
@@ -228,12 +243,18 @@ export function ProgressView({
           attempts: 1,
           bestScore: r.report.score,
           latestScore: r.report.score,
+          latestMs: recMs,
           latestRecord: r,
           coveredSet: new Set(r.coveredPoints || []),
         });
       } else {
         existing.attempts += 1;
         existing.bestScore = Math.max(existing.bestScore, r.report.score);
+        if (recMs >= existing.latestMs) {
+          existing.latestMs = recMs;
+          existing.latestScore = r.report.score;
+          existing.latestRecord = r;
+        }
         (r.coveredPoints || []).forEach((pt) => existing.coveredSet.add(pt));
       }
     });
@@ -287,9 +308,11 @@ export function ProgressView({
     if (sortBy === 'lowest') {
       return [...list].sort((a, b) => a.report.score - b.report.score);
     }
-    return [...list].sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    return [...list].sort((a, b) => {
+      const tb = new Date(b.createdAt).getTime();
+      const ta = new Date(a.createdAt).getTime();
+      return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+    });
   }, [records, search, subjectFilter, sortBy]);
 
   const handleImportChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -553,6 +576,86 @@ export function ProgressView({
                 </ResponsiveContainer>
               </div>
             </div>
+          </section>
+
+          {/* AI Study Coach panel */}
+          <section className="mt-6 rounded-xl border border-[#d5dfd9] bg-white p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-xs font-medium text-emerald-800">AI Study Coach</p>
+                <h2 className="mt-0.5 font-display text-lg font-semibold text-[#10241c]">
+                  {coachPlan ? coachPlan.title : 'Get a personalized study plan'}
+                </h2>
+              </div>
+              <button
+                type="button"
+                disabled={isLoadingPlan}
+                onClick={async () => {
+                  setPlanError(null);
+                  setIsLoadingPlan(true);
+                  try {
+                    const summary = [
+                      `Total sessions: ${stats.total}, Average score: ${stats.avgScore}/10, Current streak: ${stats.streak} days, Concepts mastered: ${stats.conceptsMastered}.`,
+                      `Subjects: ${subjectData.map((s) => `${s.subject} avg ${s.avg}/10 (${s.sessions} sessions)`).join('; ')}.`,
+                      `Recent sessions: ${records.slice(0, 6).map((r) => `${r.lesson.topic} (${r.report.score}/10)`).join(', ')}.`,
+                      `Missed points: ${reviseQueue.slice(0, 6).map((q) => `${q.topic} - ${q.point}`).join('; ') || 'None recorded'}.`,
+                    ].join('\n');
+                    const note = await onBuildStudyPlan(summary);
+                    setCoachPlan(note);
+                  } catch (err) {
+                    setPlanError(err instanceof Error ? err.message : 'Could not create study plan.');
+                  } finally {
+                    setIsLoadingPlan(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-[#10241c] px-4 py-2 text-xs font-semibold text-white hover:bg-[#19382c] cursor-pointer disabled:opacity-60 whitespace-nowrap"
+              >
+                {isLoadingPlan ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                ) : (
+                  <Wand2 className="h-3.5 w-3.5" aria-hidden="true" />
+                )}
+                <span>{coachPlan ? 'Refresh plan' : 'Build my study plan'}</span>
+              </button>
+            </div>
+
+            {planError && (
+              <p role="alert" className="mt-3 text-xs text-red-700">
+                {planError}
+              </p>
+            )}
+
+            {coachPlan ? (
+              <div className="mt-4 grid grid-cols-1 gap-4 border-t border-[#e5ece8] pt-4 lg:grid-cols-12">
+                <div className="lg:col-span-5">
+                  <p className="text-sm leading-relaxed text-slate-700">
+                    {coachPlan.explanation}
+                  </p>
+                  {coachPlan.analogy && (
+                    <p className="mt-2.5 text-xs text-emerald-900">
+                      <span className="font-semibold">Tip:</span> {coachPlan.analogy}
+                    </p>
+                  )}
+                </div>
+                <ol className="lg:col-span-7 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {(Array.isArray(coachPlan.steps) ? coachPlan.steps : []).slice(0, 3).map((step, idx) => (
+                    <li
+                      key={idx}
+                      className="rounded-lg border border-[#e5ece8] bg-[#f7faf8] p-3 text-xs leading-relaxed text-slate-700"
+                    >
+                      <span className="font-mono text-emerald-800 block mb-1">
+                        0{idx + 1}
+                      </span>
+                      {step}
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            ) : (
+              <p className="mt-2 text-sm text-slate-600">
+                Analyze your scores, weakest subjects, and missed concepts to turn your history into a clear 3-step plan for your next session.
+              </p>
+            )}
           </section>
 
           {/* Detailed Notebook Section */}

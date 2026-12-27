@@ -161,9 +161,11 @@ export async function fetchCloudSessions(userId: string): Promise<SessionRecord[
         syncedToCloud: true,
       });
     });
-    return records.sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    return records.sort((a, b) => {
+      const tb = new Date(b.createdAt).getTime();
+      const ta = new Date(a.createdAt).getTime();
+      return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -316,5 +318,85 @@ export async function deleteCloudLesson(
     await deleteDoc(doc(db, 'users', userId, 'lessons', lid));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export type SubscriptionPlan = 'free' | 'pro' | 'team';
+export type SubscriptionStatus = 'active' | 'trialing' | 'past_due' | 'canceled';
+export type BillingProvider = 'none' | 'stripe' | 'manual';
+
+export interface SubscriptionRecord {
+  id: 'current';
+  userId: string;
+  plan: SubscriptionPlan;
+  status: SubscriptionStatus;
+  billingProvider: BillingProvider;
+  customerId: string;
+  externalSubId: string;
+  renewsAtIso: string;
+}
+
+export async function fetchSubscription(
+  userId: string
+): Promise<SubscriptionRecord | null> {
+  const path = `users/${userId}/subscription/current`;
+  const ref = doc(db, 'users', userId, 'subscription', 'current');
+  try {
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    const plan: SubscriptionPlan =
+      data.plan === 'pro' || data.plan === 'team' ? data.plan : 'free';
+    const status: SubscriptionStatus =
+      data.status === 'trialing' ||
+      data.status === 'past_due' ||
+      data.status === 'canceled'
+        ? data.status
+        : 'active';
+    const billingProvider: BillingProvider =
+      data.billingProvider === 'stripe' || data.billingProvider === 'manual'
+        ? data.billingProvider
+        : 'none';
+    return {
+      id: 'current',
+      userId: String(data.userId || userId),
+      plan,
+      status,
+      billingProvider,
+      customerId: clampStr(data.customerId, 128),
+      externalSubId: clampStr(data.externalSubId, 128),
+      renewsAtIso: clampStr(data.renewsAtIso, 40),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function ensureDefaultSubscription(userId: string): Promise<void> {
+  const path = `users/${userId}/subscription/current`;
+  const ref = doc(db, 'users', userId, 'subscription', 'current');
+  let exists = false;
+  try {
+    const snap = await getDoc(ref);
+    exists = snap.exists();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+  if (exists) return;
+  try {
+    await setDoc(ref, {
+      id: 'current',
+      userId,
+      plan: 'free',
+      status: 'active',
+      billingProvider: 'none',
+      customerId: '',
+      externalSubId: '',
+      renewsAtIso: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
   }
 }

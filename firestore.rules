@@ -131,6 +131,126 @@ service cloud.firestore {
         && data.updatedAt is timestamp;
     }
 
+    function isValidSubscription(data, userId, subId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'plan', 'status', 'billingProvider',
+          'customerId', 'externalSubId', 'renewsAtIso', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'plan', 'status', 'billingProvider',
+          'customerId', 'externalSubId', 'renewsAtIso', 'createdAt', 'updatedAt'
+        ])
+        && subId == 'current'
+        && data.id is string && data.id == 'current'
+        && data.userId is string
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.userId == userId
+        && data.plan in ['free', 'pro', 'team']
+        && data.status in ['active', 'trialing', 'past_due', 'canceled']
+        && data.billingProvider in ['none', 'stripe', 'manual']
+        && data.customerId is string && data.customerId.size() <= 128
+        && data.externalSubId is string && data.externalSubId.size() <= 128
+        && data.renewsAtIso is string && data.renewsAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidDirectoryEntry(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'friendCode', 'studyTag', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'friendCode', 'studyTag', 'createdAt', 'updatedAt'])
+        && data.uid is string
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.uid == userId
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.friendCode is string && data.friendCode.size() >= 6 && data.friendCode.size() <= 16
+        && data.friendCode.matches('^[A-Z0-9\\-]+$')
+        && data.studyTag is string && data.studyTag.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidFriendRequest(data, requestId) {
+      return data.keys().hasAll([
+          'id', 'fromUid', 'toUid', 'fromName', 'toName',
+          'fromCode', 'toCode', 'participants', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'fromUid', 'toUid', 'fromName', 'toName',
+          'fromCode', 'toCode', 'participants', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == requestId
+        && data.fromUid is string && isValidId(data.fromUid)
+        && data.toUid is string && isValidId(data.toUid)
+        && data.fromUid != data.toUid
+        && data.fromName is string && data.fromName.size() >= 1 && data.fromName.size() <= 80
+        && data.toName is string && data.toName.size() >= 1 && data.toName.size() <= 80
+        && data.fromCode is string && data.fromCode.size() <= 20
+        && data.toCode is string && data.toCode.size() <= 20
+        && data.participants is list && data.participants.size() == 2
+        && data.participants[0] == data.fromUid
+        && data.participants[1] == data.toUid
+        && data.status in ['pending', 'accepted', 'declined']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatRoom(data, roomId) {
+      return data.keys().hasAll([
+          'id', 'type', 'name', 'subject', 'description',
+          'memberIds', 'memberNames', 'createdBy',
+          'lastMessageText', 'lastMessageBy', 'lastMessageAtIso',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'type', 'name', 'subject', 'description',
+          'memberIds', 'memberNames', 'createdBy',
+          'lastMessageText', 'lastMessageBy', 'lastMessageAtIso',
+          'createdAt', 'updatedAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == roomId
+        && data.type in ['dm', 'group']
+        && data.name is string && data.name.size() <= 80
+        && data.subject is string && data.subject.size() <= 60
+        && data.description is string && data.description.size() <= 200
+        && data.memberIds is list && data.memberIds.size() >= 1 && data.memberIds.size() <= 20
+        && data.memberIds[0] is string
+        && data.memberNames is map && data.memberNames.size() <= 20
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.lastMessageText is string && data.lastMessageText.size() <= 240
+        && data.lastMessageBy is string && data.lastMessageBy.size() <= 80
+        && data.lastMessageAtIso is string && data.lastMessageAtIso.size() <= 40
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidChatMessage(data, roomId, messageId) {
+      return data.keys().hasAll([
+          'id', 'roomId', 'senderUid', 'senderName', 'text',
+          'topicTag', 'createdAtIso', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'roomId', 'senderUid', 'senderName', 'text',
+          'topicTag', 'createdAtIso', 'createdAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == messageId
+        && data.roomId is string && isValidId(data.roomId) && data.roomId == roomId
+        && data.senderUid is string && isValidId(data.senderUid) && data.senderUid == request.auth.uid
+        && data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 2000
+        && data.topicTag is string && data.topicTag.size() <= 120
+        && data.createdAtIso is string && data.createdAtIso.size() >= 10 && data.createdAtIso.size() <= 40
+        && data.createdAt is timestamp;
+    }
+
+    function isRoomMember(roomId) {
+      return isSignedIn()
+        && isValidId(roomId)
+        && exists(/databases/$(database)/documents/chatRooms/$(roomId))
+        && request.auth.uid in get(/databases/$(database)/documents/chatRooms/$(roomId)).data.memberIds;
+    }
+
     // --- Collection Rules ---
     // Private learner profiles (PII strictly owner-only)
     match /users/{userId} {
@@ -154,7 +274,7 @@ service cloud.firestore {
 
       // Private completed study sessions (immutable snapshots: create/read/delete only)
       match /sessions/{sessionId} {
-        allow get: if isSignedIn() && isValidId(userId) && isValidId(sessionId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(sessionId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
         allow list: if isSignedIn() && isOwner(userId) && resource.data.userId == request.auth.uid;
         allow create: if isSignedIn()
           && isValidId(userId)
@@ -169,7 +289,7 @@ service cloud.firestore {
 
       // Private saved textbook lessons library
       match /lessons/{lessonId} {
-        allow get: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId) && existing().userId == request.auth.uid;
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId) && (resource == null || resource.data.userId == request.auth.uid);
         allow list: if isSignedIn() && isOwner(userId) && resource.data.userId == request.auth.uid;
         allow create: if isSignedIn()
           && isValidId(userId)
@@ -191,6 +311,141 @@ service cloud.firestore {
           && incoming().diff(existing()).affectedKeys().hasOnly(['topic', 'subject', 'studentClass', 'language', 'lessonText', 'updatedAt'])
           && parentUserExists(userId);
         allow delete: if isSignedIn() && isValidId(userId) && isValidId(lessonId) && isOwner(userId) && existing().userId == request.auth.uid;
+      }
+
+      // Hidden subscription record (clients can read own doc or initialize default free plan only)
+      match /subscription/{subId} {
+        allow get: if isSignedIn()
+          && isValidId(userId)
+          && subId == 'current'
+          && isOwner(userId)
+          && (resource == null || resource.data.userId == request.auth.uid);
+        allow list: if false;
+        allow create: if isSignedIn()
+          && isValidId(userId)
+          && subId == 'current'
+          && isOwner(userId)
+          && isValidSubscription(incoming(), userId, subId)
+          && incoming().plan == 'free'
+          && incoming().status == 'active'
+          && incoming().billingProvider == 'none'
+          && incoming().customerId == ''
+          && incoming().externalSubId == ''
+          && incoming().renewsAtIso == ''
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId);
+        allow update, delete: if false;
+      }
+    }
+
+    // Minimal non-PII friend directory cards (no email/private fields)
+    match /directory/{userId} {
+      allow get: if isSignedIn() && isValidId(userId);
+      allow list: if isSignedIn() && resource.data.friendCode is string && request.query.limit <= 5;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidDirectoryEntry(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidDirectoryEntry(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().friendCode == existing().friendCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'studyTag', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
+    }
+
+    // Friend connection requests (visible strictly to the two participants)
+    match /friendRequests/{requestId} {
+      allow get: if isSignedIn()
+        && isValidId(requestId)
+        && (resource == null
+          ? (requestId.matches('^' + request.auth.uid + '_.*') || requestId.matches('^.*_' + request.auth.uid + '$'))
+          : request.auth.uid in resource.data.participants);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.participants;
+      allow create: if isSignedIn()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && incoming().fromUid == request.auth.uid
+        && incoming().status == 'pending'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && exists(/databases/$(database)/documents/directory/$(incoming().toUid));
+      allow update: if isSignedIn()
+        && isValidId(requestId)
+        && isValidFriendRequest(incoming(), requestId)
+        && existing().status == 'pending'
+        && existing().toUid == request.auth.uid
+        && incoming().status in ['accepted', 'declined']
+        && incoming().id == existing().id
+        && incoming().fromUid == existing().fromUid
+        && incoming().toUid == existing().toUid
+        && incoming().fromName == existing().fromName
+        && incoming().toName == existing().toName
+        && incoming().fromCode == existing().fromCode
+        && incoming().toCode == existing().toCode
+        && incoming().participants == existing().participants
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+      allow delete: if isSignedIn() && isValidId(requestId) && request.auth.uid in existing().participants;
+    }
+
+    // Study chat rooms: 1-to-1 DMs and study groups
+    match /chatRooms/{roomId} {
+      allow get: if isSignedIn()
+        && isValidId(roomId)
+        && (resource == null
+          ? (roomId.matches('^dm_' + request.auth.uid + '_.*') || roomId.matches('^dm_.*_' + request.auth.uid + '$'))
+          : request.auth.uid in resource.data.memberIds);
+      allow list: if isSignedIn() && request.auth.uid in resource.data.memberIds;
+      allow create: if isSignedIn()
+        && isValidId(roomId)
+        && isValidChatRoom(incoming(), roomId)
+        && incoming().createdBy == request.auth.uid
+        && request.auth.uid in incoming().memberIds
+        && ((incoming().type == 'dm' && incoming().memberIds.size() == 2)
+          || (incoming().type == 'group' && incoming().memberIds.size() >= 1 && incoming().memberIds.size() <= 20))
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(roomId)
+        && request.auth.uid in existing().memberIds
+        && isValidChatRoom(incoming(), roomId)
+        && incoming().id == existing().id
+        && incoming().type == existing().type
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (existing().type == 'group'
+          || (incoming().memberIds == existing().memberIds && incoming().name == existing().name))
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'lastMessageText', 'lastMessageBy', 'lastMessageAtIso', 'updatedAt',
+          'name', 'subject', 'description', 'memberIds', 'memberNames'
+        ]);
+      allow delete: if isSignedIn()
+        && isValidId(roomId)
+        && existing().type == 'group'
+        && existing().createdBy == request.auth.uid;
+
+      // Immutable study chat messages inside a room
+      match /messages/{messageId} {
+        allow get: if isRoomMember(roomId) && isValidId(messageId);
+        allow list: if isRoomMember(roomId);
+        allow create: if isRoomMember(roomId)
+          && isValidId(messageId)
+          && isValidChatMessage(incoming(), roomId, messageId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isRoomMember(roomId)
+          && isValidId(messageId)
+          && existing().senderUid == request.auth.uid;
       }
     }
   }

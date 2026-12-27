@@ -1,10 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { MotionConfig } from 'motion/react';
 import { User, onAuthStateChanged } from 'firebase/auth';
 import {
   AppView,
   ChatMessage,
+  CoachNote,
   LessonConfig,
   SessionRecord,
+  StudyKit,
   TeachingReport,
   TutorTurnResponse,
 } from './types';
@@ -14,12 +17,17 @@ import { LessonSetupView } from './components/LessonSetupView';
 import { TeachingStage } from './components/TeachingStage';
 import { ReportView } from './components/ReportView';
 import { ProgressView } from './components/ProgressView';
+import { ChatView } from './components/ChatView';
 import { AuthModal } from './components/AuthModal';
+import { StudyKitModal } from './components/StudyKitModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { auth, testConnection } from './lib/firebase';
+import { subscribeFriendRequests } from './lib/socialChat';
+import { translateText } from './lib/translate';
 import {
   deleteCloudLesson,
   deleteCloudSession,
+  ensureDefaultSubscription,
   ensureUserProfile,
   fetchCloudLessons,
   fetchCloudSessions,
@@ -37,12 +45,56 @@ function makeId(): string {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function isValidLessonConfig(val: unknown): val is LessonConfig {
+  if (!val || typeof val !== 'object') return false;
+  const item = val as Record<string, unknown>;
+  return (
+    typeof item.id === 'string' &&
+    typeof item.topic === 'string' &&
+    typeof item.lessonText === 'string' &&
+    item.lessonText.trim().length > 0
+  );
+}
+
+function isValidSessionRecord(val: unknown): val is SessionRecord {
+  if (!val || typeof val !== 'object') return false;
+  const item = val as Record<string, unknown>;
+  const report = item.report as Record<string, unknown> | undefined;
+  return (
+    typeof item.id === 'string' &&
+    typeof item.createdAt === 'string' &&
+    isValidLessonConfig(item.lesson) &&
+    Boolean(report && typeof report === 'object' && typeof report.score === 'number')
+  );
+}
+
+function normalizeSessionRecord(rec: SessionRecord): SessionRecord {
+  return {
+    ...rec,
+    messages: Array.isArray(rec.messages) ? rec.messages : [],
+    coveredPoints: Array.isArray(rec.coveredPoints) ? rec.coveredPoints : [],
+    pendingPoints: Array.isArray(rec.pendingPoints) ? rec.pendingPoints : [],
+    report: {
+      score: Math.max(0, Math.min(10, Math.round(Number(rec.report.score) || 0))),
+      summary: String(rec.report.summary ?? ''),
+      explainedWell: Array.isArray(rec.report.explainedWell) ? rec.report.explainedWell : [],
+      wrongOrMissing: Array.isArray(rec.report.wrongOrMissing) ? rec.report.wrongOrMissing : [],
+      toRevise: Array.isArray(rec.report.toRevise) ? rec.report.toRevise : [],
+      outsideLessonNotes: Array.isArray(rec.report.outsideLessonNotes)
+        ? rec.report.outsideLessonNotes
+        : [],
+    },
+  };
+}
+
 function loadHistory(): SessionRecord[] {
   try {
     const raw = localStorage.getItem(STORAGE_HISTORY_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed)
+      ? parsed.filter(isValidSessionRecord).map(normalizeSessionRecord)
+      : [];
   } catch {
     return [];
   }
@@ -67,7 +119,7 @@ function loadLibrary(): LessonConfig[] {
     const raw = localStorage.getItem(STORAGE_LIBRARY_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    return Array.isArray(parsed) ? parsed.filter(isValidLessonConfig) : [];
   } catch {
     return [];
   }
@@ -98,7 +150,11 @@ function mergeSessions(local: SessionRecord[], cloud: SessionRecord[]): SessionR
     }
   });
   return Array.from(map.values())
-    .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .sort((a, b) => {
+      const tb = new Date(b.createdAt).getTime();
+      const ta = new Date(a.createdAt).getTime();
+      return (Number.isNaN(tb) ? 0 : tb) - (Number.isNaN(ta) ? 0 : ta);
+    })
     .slice(0, 80);
 }
 
@@ -148,14 +204,24 @@ function AppContent() {
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const [isSyncing, setIsSyncing] = useState(false);
   const [lastSyncedLabel, setLastSyncedLabel] = useState<string | null>(null);
+  const [pendingRequestsCount, setPendingRequestsCount] = useState(0);
 
   // Study session timer
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const elapsedSecondsRef = useRef(0);
+  elapsedSecondsRef.current = elapsedSeconds;
   const sessionStartMsRef = useRef<number | null>(null);
 
   const [isStarting, setIsStarting] = useState(false);
   const [isThinking, setIsThinking] = useState(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState(false);
+  const [isGeneratingLesson, setIsGeneratingLesson] = useState(false);
+  const [isExtractingPhoto, setIsExtractingPhoto] = useState(false);
+  const [isTranslatingLesson, setIsTranslatingLesson] = useState(false);
+  const [studyKitOpen, setStudyKitOpen] = useState(false);
+  const [studyKit, setStudyKit] = useState<StudyKit | null>(null);
+  const [isLoadingStudyKit, setIsLoadingStudyKit] = useState(false);
+  const [studyKitError, setStudyKitError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
@@ -218,7 +284,7 @@ function AppContent() {
   useEffect(() => {
     if (view !== 'session' || messages.length === 0 || report !== null) return;
     if (!sessionStartMsRef.current) {
-      sessionStartMsRef.current = Date.now() - elapsedSeconds * 1000;
+      sessionStartMsRef.current = Date.now() - elapsedSecondsRef.current * 1000;
     }
     const id = window.setInterval(() => {
       if (sessionStartMsRef.current) {
@@ -228,7 +294,7 @@ function AppContent() {
       }
     }, 1000);
     return () => window.clearInterval(id);
-  }, [view, messages.length, report, elapsedSeconds]);
+  }, [view, messages.length, report]);
 
   const syncWithCloud = useCallback(
     async (targetUser: User, quiet = false) => {
@@ -236,6 +302,13 @@ function AppContent() {
       try {
         const profile = await ensureUserProfile(targetUser);
         setDailyGoal(profile.dailyGoal);
+
+        // Silently ensure hidden subscription record exists in Firestore
+        try {
+          await ensureDefaultSubscription(targetUser.uid);
+        } catch (subErr) {
+          console.warn('Subscription initialization skipped:', subErr);
+        }
 
         const [cloudSessions, cloudLessons] = await Promise.all([
           fetchCloudSessions(targetUser.uid),
@@ -247,8 +320,14 @@ function AppContent() {
         const localOnlySessions = historyRef.current.filter(
           (s) => !cloudSessionIds.has(s.id) && !s.syncedToCloud
         );
+        const uploadedSessionIds = new Set<string>();
         for (const rec of localOnlySessions.slice(0, 20)) {
-          await saveCloudSession(targetUser.uid, rec);
+          try {
+            await saveCloudSession(targetUser.uid, rec);
+            uploadedSessionIds.add(rec.id);
+          } catch (err) {
+            console.warn('Skipped session upload during sync:', rec.id, err);
+          }
         }
 
         // Upload any local-only saved lessons
@@ -256,14 +335,20 @@ function AppContent() {
         const localOnlyLessons = savedLessonsRef.current.filter(
           (l) => !cloudLessonIds.has(l.id) && !l.syncedToCloud
         );
+        const uploadedLessonIds = new Set<string>();
         for (const l of localOnlyLessons.slice(0, 20)) {
-          await saveCloudLesson(targetUser.uid, l);
+          try {
+            await saveCloudLesson(targetUser.uid, l);
+            uploadedLessonIds.add(l.id);
+          } catch (err) {
+            console.warn('Skipped lesson upload during sync:', l.id, err);
+          }
         }
 
         setHistory((prev) =>
           mergeSessions(
             prev.map((p) =>
-              localOnlySessions.some((lo) => lo.id === p.id)
+              uploadedSessionIds.has(p.id)
                 ? { ...p, syncedToCloud: true }
                 : p
             ),
@@ -273,7 +358,7 @@ function AppContent() {
         setSavedLessons((prev) =>
           mergeLessons(
             prev.map((p) =>
-              localOnlyLessons.some((lo) => lo.id === p.id)
+              uploadedLessonIds.has(p.id)
                 ? { ...p, syncedToCloud: true }
                 : p
             ),
@@ -306,10 +391,28 @@ function AppContent() {
       setAuthReady(true);
       if (firebaseUser) {
         syncWithCloud(firebaseUser, true);
+      } else {
+        setPendingRequestsCount(0);
       }
     });
     return unsubscribe;
   }, [syncWithCloud]);
+
+  // Keep incoming friend request badge updated across tabs
+  useEffect(() => {
+    if (!authReady || !user) return;
+    const unsub = subscribeFriendRequests(
+      user.uid,
+      (list) => {
+        const count = list.filter((r) => r.status === 'pending' && r.toUid === user.uid).length;
+        setPendingRequestsCount(count);
+      },
+      () => {
+        // Non-fatal badge listener
+      }
+    );
+    return () => unsub();
+  }, [authReady, user]);
 
   const stopAudio = useCallback(() => {
     if (audioRef.current) {
@@ -709,10 +812,175 @@ function AppContent() {
     [lesson.language]
   );
 
+  const handleGenerateLesson = useCallback(async () => {
+    if (!lesson.topic.trim()) {
+      setError('Enter a topic name first so AI can write the lesson.');
+      return;
+    }
+    setError(null);
+    setIsGeneratingLesson(true);
+    try {
+      const res = await fetch('/api/ai/generate-lesson', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentClass: lesson.studentClass,
+          subject: lesson.subject,
+          topic: lesson.topic,
+          language: lesson.language,
+        }),
+      });
+      const data = (await res.json()) as { lessonText?: string; error?: string };
+      if (!res.ok || !data.lessonText) {
+        throw new Error(data.error || 'Could not generate lesson text.');
+      }
+      setLesson((prev) => ({ ...prev, id: 'custom', lessonText: data.lessonText || '' }));
+      setStudyKit(null);
+      showToast(`AI wrote a lesson for "${lesson.topic}".`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate lesson.');
+    } finally {
+      setIsGeneratingLesson(false);
+    }
+  }, [lesson.language, lesson.studentClass, lesson.subject, lesson.topic, showToast]);
+
+  const handleExtractLessonPhoto = useCallback(
+    async (file: File) => {
+      setError(null);
+      setIsExtractingPhoto(true);
+      try {
+        const imageBase64 = await fileToBase64(file);
+        const res = await fetch('/api/ai/extract-lesson', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            imageBase64,
+            mimeType: file.type || 'image/jpeg',
+            language: lesson.language,
+          }),
+        });
+        const data = (await res.json()) as {
+          topic?: string;
+          subject?: string;
+          lessonText?: string;
+          error?: string;
+        };
+        if (!res.ok || !data.lessonText) {
+          throw new Error(data.error || 'Could not read text from that image.');
+        }
+        setLesson((prev) => ({
+          ...prev,
+          id: 'custom',
+          topic: data.topic?.trim() || prev.topic,
+          subject: data.subject?.trim() || prev.subject,
+          lessonText: data.lessonText || prev.lessonText,
+        }));
+        setStudyKit(null);
+        showToast('Lesson text extracted from your photo.');
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Failed to scan textbook photo.');
+      } finally {
+        setIsExtractingPhoto(false);
+      }
+    },
+    [lesson.language, showToast]
+  );
+
+  const handleTranslateLesson = useCallback(async () => {
+    const target = lesson.language.trim();
+    if (!lesson.lessonText.trim() || !target) return;
+    setError(null);
+    setIsTranslatingLesson(true);
+    try {
+      const result = await translateText(lesson.lessonText, target, 'auto');
+      setLesson((prev) => ({
+        ...prev,
+        id: 'custom',
+        lessonText: result.translatedText,
+      }));
+      setStudyKit(null);
+      showToast(`Lesson translated into ${target}.`);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to translate lesson text.');
+    } finally {
+      setIsTranslatingLesson(false);
+    }
+  }, [lesson.language, lesson.lessonText, showToast]);
+
+  const handleGenerateStudyKit = useCallback(
+    async (force = false) => {
+      if (!lesson.lessonText.trim()) return;
+      setStudyKitOpen(true);
+      if (studyKit && !force) return;
+      setStudyKitError(null);
+      setIsLoadingStudyKit(true);
+      try {
+        const res = await fetch('/api/ai/study-kit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ lesson }),
+        });
+        const data = (await res.json()) as StudyKit & { error?: string };
+        if (!res.ok) {
+          throw new Error(data.error || 'Could not build study kit.');
+        }
+        setStudyKit(data);
+      } catch (err) {
+        setStudyKitError(err instanceof Error ? err.message : 'Failed to build study kit.');
+      } finally {
+        setIsLoadingStudyKit(false);
+      }
+    },
+    [lesson, studyKit]
+  );
+
+  const handleExplainWeakSpot = useCallback(
+    async (point: string): Promise<CoachNote> => {
+      const res = await fetch('/api/ai/coach', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'weak_spot',
+          lesson,
+          point,
+        }),
+      });
+      const data = (await res.json()) as CoachNote & { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not explain that concept.');
+      }
+      return data;
+    },
+    [lesson]
+  );
+
+  const handleBuildStudyPlan = useCallback(
+    async (historySummary: string): Promise<CoachNote> => {
+      const res = await fetch('/api/ai/coach', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          mode: 'study_plan',
+          historySummary,
+        }),
+      });
+      const data = (await res.json()) as CoachNote & { error?: string };
+      if (!res.ok) {
+        throw new Error(data.error || 'Could not build study plan.');
+      }
+      return data;
+    },
+    []
+  );
+
   const handleNewSession = () => {
     stopAudio();
     setError(null);
     if (view === 'setup') {
+      if (!lesson.topic.trim() || lesson.lessonText.trim().length < 30) {
+        setError('Add a topic and at least a short lesson passage before starting.');
+        return;
+      }
       startSession();
     } else {
       setView('setup');
@@ -721,10 +989,15 @@ function AppContent() {
 
   const handleOpenHistoryReport = (record: SessionRecord) => {
     stopAudio();
+    setError(null);
+    setStudyKit(null);
     setLesson(record.lesson);
-    setMessages(record.messages);
+    const msgs = Array.isArray(record.messages) ? record.messages : [];
+    setMessages(msgs);
     setReport(record.report);
     setQuestionNumber(record.questionsCompleted);
+    setCoveredPoints(record.coveredPoints || []);
+    setPendingPoints(record.pendingPoints || []);
     setActiveReportMeta({
       durationSeconds: record.durationSeconds,
       coveredCount: record.coveredPoints?.length,
@@ -775,18 +1048,29 @@ function AppContent() {
     try {
       const text = await file.text();
       const parsed = JSON.parse(text) as {
-        history?: SessionRecord[];
-        savedLessons?: LessonConfig[];
+        history?: unknown[];
+        savedLessons?: unknown[];
         dailyGoal?: number;
       };
+      let importedCount = 0;
       if (Array.isArray(parsed.history)) {
-        setHistory((prev) => mergeSessions(parsed.history || [], prev));
+        const validHistory = parsed.history
+          .filter(isValidSessionRecord)
+          .map(normalizeSessionRecord);
+        importedCount += validHistory.length;
+        setHistory((prev) => mergeSessions(validHistory, prev));
       }
       if (Array.isArray(parsed.savedLessons)) {
-        setSavedLessons((prev) => mergeLessons(parsed.savedLessons || [], prev));
+        const validLessons = parsed.savedLessons.filter(isValidLessonConfig);
+        importedCount += validLessons.length;
+        setSavedLessons((prev) => mergeLessons(validLessons, prev));
       }
-      if (typeof parsed.dailyGoal === 'number') {
+      if (typeof parsed.dailyGoal === 'number' && Number.isFinite(parsed.dailyGoal)) {
         handleUpdateDailyGoal(parsed.dailyGoal);
+      }
+      if (importedCount === 0) {
+        setError('No valid sessions or lessons were found in that backup file.');
+        return;
       }
       showToast('Backup imported successfully.');
     } catch {
@@ -795,6 +1079,7 @@ function AppContent() {
   };
 
   return (
+    <MotionConfig reducedMotion="user">
     <div className="min-h-screen text-[#10241c]">
       <Header
         view={view}
@@ -802,6 +1087,7 @@ function AppContent() {
         hasReport={report !== null}
         user={user}
         historyCount={history.length}
+        pendingRequestsCount={pendingRequestsCount}
         onNavigate={(next) => {
           stopAudio();
           setError(null);
@@ -816,10 +1102,22 @@ function AppContent() {
           lesson={lesson}
           savedLessons={savedLessons}
           isStarting={isStarting}
+          isGeneratingLesson={isGeneratingLesson}
+          isExtractingPhoto={isExtractingPhoto}
+          isTranslatingLesson={isTranslatingLesson}
           error={error}
-          onChangeLesson={setLesson}
+          onChangeLesson={(next) => {
+            setLesson(next);
+            if (next.lessonText !== lesson.lessonText) {
+              setStudyKit(null);
+            }
+          }}
           onSaveLesson={handleSaveLessonToLibrary}
           onDeleteSavedLesson={handleDeleteSavedLesson}
+          onGenerateLesson={handleGenerateLesson}
+          onExtractLessonPhoto={handleExtractLessonPhoto}
+          onTranslateLesson={handleTranslateLesson}
+          onOpenStudyKit={() => handleGenerateStudyKit(false)}
           onStart={() => startSession()}
         />
       )}
@@ -853,6 +1151,15 @@ function AppContent() {
         />
       )}
 
+      {view === 'chat' && (
+        <ChatView
+          user={user}
+          currentLesson={lesson}
+          onOpenAuth={() => setAuthModalOpen(true)}
+          onPendingCountChange={setPendingRequestsCount}
+        />
+      )}
+
       {view === 'report' && report && (
         <ReportView
           lesson={lesson}
@@ -861,12 +1168,15 @@ function AppContent() {
           durationSeconds={activeReportMeta.durationSeconds}
           coveredCount={activeReportMeta.coveredCount}
           syncedToCloud={activeReportMeta.syncedToCloud}
+          hasDialogue={messages.length > 0}
           onPracticeAgain={() => startSession()}
           onEditLesson={() => {
             stopAudio();
             setView('setup');
           }}
           onBackToSession={() => setView('session')}
+          onOpenStudyKit={() => handleGenerateStudyKit(false)}
+          onExplainWeakSpot={handleExplainWeakSpot}
         />
       )}
 
@@ -885,6 +1195,7 @@ function AppContent() {
           onSyncNow={() => user && syncWithCloud(user)}
           onExportBackup={handleExportBackup}
           onImportBackup={handleImportBackup}
+          onBuildStudyPlan={handleBuildStudyPlan}
         />
       )}
 
@@ -900,6 +1211,16 @@ function AppContent() {
         onExportBackup={handleExportBackup}
       />
 
+      <StudyKitModal
+        isOpen={studyKitOpen}
+        lesson={lesson}
+        kit={studyKit}
+        isLoading={isLoadingStudyKit}
+        error={studyKitError}
+        onClose={() => setStudyKitOpen(false)}
+        onRegenerate={() => handleGenerateStudyKit(true)}
+      />
+
       {toast && (
         <div
           role="status"
@@ -910,6 +1231,7 @@ function AppContent() {
         </div>
       )}
     </div>
+    </MotionConfig>
   );
 }
 

@@ -1,4 +1,4 @@
-export type AppView = 'setup' | 'session' | 'report' | 'history';
+export type AppView = 'setup' | 'session' | 'chat' | 'report' | 'history';
 
 export interface LessonConfig {
   id: string;
@@ -81,3 +81,75 @@ export interface SessionRecord {
   pendingPoints?: string[];
   syncedToCloud?: boolean;
 }
+
+export interface Flashcard {
+  front: string;
+  back: string;
+}
+
+export interface QuizQuestion {
+  question: string;
+  options: string[];
+  correctIndex: number;
+  explanation: string;
+}
+
+export interface StudyKit {
+  summary: string[];
+  memoryHook: string;
+  flashcards: Flashcard[];
+  quiz: QuizQuestion[];
+}
+
+export interface CoachNote {
+  title: string;
+  explanation: string;
+  analogy: string;
+  steps: string[];
+}
+
+export interface DirectoryEntry {
+  uid: string;
+  displayName: string;
+  friendCode: string;
+  studyTag: string;
+}
+
+export type FriendRequestStatus = 'pending' | 'accepted' | 'declined';
+
+export interface FriendRequest {
+  id: string;
+  fromUid: string;
+  toUid: string;
+  fromName: string;
+  toName: string;
+  fromCode: string;
+  toCode: string;
+  participants: string[];
+  status: FriendRequestStatus;
+}
+
+export interface ChatRoom {
+  id: string;
+  type: 'dm' | 'group';
+  name: string;
+  subject: string;
+  description: string;
+  memberIds: string[];
+  memberNames: Record<string, string>;
+  createdBy: string;
+  lastMessageText: string;
+  lastMessageBy: string;
+  lastMessageAtIso: string;
+}
+
+export interface StudyChatMessage {
+  id: string;
+  roomId: string;
+  senderUid: string;
+  senderName: string;
+  text: string;
+  topicTag: string;
+  createdAtIso: string;
+}
+

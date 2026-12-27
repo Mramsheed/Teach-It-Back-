@@ -112,25 +112,84 @@ function getApiErrorDetails(err: unknown): { status: number; message: string } {
 
 function buildLanguageCode(language: string): string[] {
   const norm = (language || '').trim().toLowerCase();
+  if (!norm || norm === 'auto' || norm === 'auto-detect') return [];
+  // Accept explicit BCP-47 tags like "ar-SA", "ml-IN", "en-GB", "zh-TW"
+  if (/^[a-z]{2,3}(-[a-z0-9]{2,4})?$/i.test(norm) && norm.includes('-')) {
+    const [lang, region] = norm.split('-');
+    return [`${lang.toLowerCase()}-${region.toUpperCase()}`];
+  }
   const map: Record<string, string> = {
-    english: 'en-US',
-    spanish: 'es-ES',
-    french: 'fr-FR',
-    german: 'de-DE',
-    hindi: 'hi-IN',
-    arabic: 'ar-EG',
-    malayalam: 'ml-IN',
-    tamil: 'ta-IN',
-    telugu: 'te-IN',
-    kannada: 'kn-IN',
-    bengali: 'bn-IN',
-    marathi: 'mr-IN',
-    portuguese: 'pt-BR',
-    italian: 'it-IT',
-    japanese: 'ja-JP',
-    korean: 'ko-KR',
-    chinese: 'zh-CN',
-    mandarin: 'zh-CN',
+    english: 'en-US', en: 'en-US', eng: 'en-US', 'us english': 'en-US', 'uk english': 'en-GB',
+    spanish: 'es-ES', espanol: 'es-ES', 'español': 'es-ES', castilian: 'es-ES', es: 'es-ES',
+    french: 'fr-FR', francais: 'fr-FR', 'français': 'fr-FR', fr: 'fr-FR',
+    german: 'de-DE', deutsch: 'de-DE', de: 'de-DE',
+    hindi: 'hi-IN', 'हिन्दी': 'hi-IN', hi: 'hi-IN',
+    arabic: 'ar-SA', 'العربية': 'ar-SA', ar: 'ar-SA', msa: 'ar-SA',
+    malayalam: 'ml-IN', 'മലയാളം': 'ml-IN', ml: 'ml-IN',
+    tamil: 'ta-IN', 'தமிழ்': 'ta-IN', ta: 'ta-IN',
+    telugu: 'te-IN', 'తెలుగు': 'te-IN', te: 'te-IN',
+    kannada: 'kn-IN', 'ಕನ್ನಡ': 'kn-IN', kn: 'kn-IN',
+    bengali: 'bn-IN', bangla: 'bn-IN', 'বাংলা': 'bn-IN', bn: 'bn-IN',
+    marathi: 'mr-IN', 'मराठी': 'mr-IN', mr: 'mr-IN',
+    gujarati: 'gu-IN', 'ગુજરાતી': 'gu-IN', gu: 'gu-IN',
+    punjabi: 'pa-IN', 'ਪੰਜਾਬੀ': 'pa-IN', pa: 'pa-IN',
+    urdu: 'ur-PK', 'اردو': 'ur-PK', ur: 'ur-PK',
+    odia: 'or-IN', oriya: 'or-IN', 'ଓଡ଼ିଆ': 'or-IN', or: 'or-IN',
+    assamese: 'as-IN', 'অসমীয়া': 'as-IN', as: 'as-IN',
+    nepali: 'ne-NP', 'नेपाली': 'ne-NP', ne: 'ne-NP',
+    sinhala: 'si-LK', sinhalese: 'si-LK', 'සිංහල': 'si-LK', si: 'si-LK',
+    konkani: 'kok-IN', sindhi: 'sd-PK', kashmiri: 'ks-IN', sanskrit: 'sa-IN',
+    maithili: 'mai-IN', bhojpuri: 'bho-IN', pashto: 'ps-AF',
+    portuguese: 'pt-BR', 'português': 'pt-BR', portugues: 'pt-BR', pt: 'pt-BR',
+    italian: 'it-IT', italiano: 'it-IT', it: 'it-IT',
+    russian: 'ru-RU', 'русский': 'ru-RU', ru: 'ru-RU',
+    japanese: 'ja-JP', '日本語': 'ja-JP', nihongo: 'ja-JP', ja: 'ja-JP',
+    korean: 'ko-KR', '한국어': 'ko-KR', hangul: 'ko-KR', ko: 'ko-KR',
+    chinese: 'zh-CN', mandarin: 'zh-CN', 'mandarin chinese': 'zh-CN', 'simplified chinese': 'zh-CN', zh: 'zh-CN',
+    'traditional chinese': 'zh-TW', 'taiwanese mandarin': 'zh-TW',
+    cantonese: 'yue-HK', yue: 'yue-HK',
+    indonesian: 'id-ID', 'bahasa indonesia': 'id-ID', bahasa: 'id-ID', id: 'id-ID',
+    malay: 'ms-MY', 'bahasa melayu': 'ms-MY', ms: 'ms-MY',
+    vietnamese: 'vi-VN', 'tiếng việt': 'vi-VN', vi: 'vi-VN',
+    thai: 'th-TH', 'ไทย': 'th-TH', th: 'th-TH',
+    filipino: 'fil-PH', tagalog: 'fil-PH', fil: 'fil-PH', tl: 'fil-PH',
+    burmese: 'my-MM', myanmar: 'my-MM', my: 'my-MM',
+    khmer: 'km-KH', cambodian: 'km-KH', km: 'km-KH',
+    lao: 'lo-LA', lo: 'lo-LA',
+    mongolian: 'mn-MN', mn: 'mn-MN',
+    javanese: 'jv-ID', cebuano: 'ceb-PH',
+    dutch: 'nl-NL', nederlands: 'nl-NL', nl: 'nl-NL',
+    polish: 'pl-PL', polski: 'pl-PL', pl: 'pl-PL',
+    ukrainian: 'uk-UA', 'українська': 'uk-UA', uk: 'uk-UA',
+    turkish: 'tr-TR', 'türkçe': 'tr-TR', tr: 'tr-TR',
+    greek: 'el-GR', 'ελληνικά': 'el-GR', el: 'el-GR',
+    swedish: 'sv-SE', svenska: 'sv-SE', sv: 'sv-SE',
+    norwegian: 'nb-NO', norsk: 'nb-NO', nb: 'nb-NO', no: 'nb-NO',
+    danish: 'da-DK', dansk: 'da-DK', da: 'da-DK',
+    finnish: 'fi-FI', suomi: 'fi-FI', fi: 'fi-FI',
+    czech: 'cs-CZ', 'čeština': 'cs-CZ', cs: 'cs-CZ',
+    slovak: 'sk-SK', 'slovenčina': 'sk-SK', sk: 'sk-SK',
+    hungarian: 'hu-HU', magyar: 'hu-HU', hu: 'hu-HU',
+    romanian: 'ro-RO', 'română': 'ro-RO', ro: 'ro-RO',
+    bulgarian: 'bg-BG', 'български': 'bg-BG', bg: 'bg-BG',
+    croatian: 'hr-HR', hrvatski: 'hr-HR', hr: 'hr-HR',
+    serbian: 'sr-RS', 'српски': 'sr-RS', sr: 'sr-RS',
+    slovenian: 'sl-SI', 'slovenščina': 'sl-SI', sl: 'sl-SI',
+    catalan: 'ca-ES', 'català': 'ca-ES', ca: 'ca-ES',
+    basque: 'eu-ES', galician: 'gl-ES', welsh: 'cy-GB', irish: 'ga-IE',
+    lithuanian: 'lt-LT', latvian: 'lv-LV', estonian: 'et-EE', icelandic: 'is-IS',
+    albanian: 'sq-AL', bosnian: 'bs-BA', macedonian: 'mk-MK',
+    georgian: 'ka-GE', armenian: 'hy-AM',
+    persian: 'fa-IR', farsi: 'fa-IR', 'فارسی': 'fa-IR', fa: 'fa-IR',
+    hebrew: 'he-IL', 'עברית': 'he-IL', he: 'he-IL', iw: 'he-IL',
+    kurdish: 'ku-IQ', azerbaijani: 'az-AZ', azeri: 'az-AZ',
+    kazakh: 'kk-KZ', uzbek: 'uz-UZ',
+    swahili: 'sw-KE', kiswahili: 'sw-KE', sw: 'sw-KE',
+    amharic: 'am-ET', yoruba: 'yo-NG', igbo: 'ig-NG', hausa: 'ha-NG',
+    somali: 'so-SO', zulu: 'zu-ZA', isizulu: 'zu-ZA', xhosa: 'xh-ZA',
+    afrikaans: 'af-ZA', malagasy: 'mg-MG',
+    'haitian creole': 'ht-HT', quechua: 'qu-PE', guarani: 'gn-PY',
+    esperanto: 'eo', latin: 'la',
   };
   return map[norm] ? [map[norm]] : [];
 }
@@ -190,32 +249,30 @@ async function startServer() {
 
   app.post('/api/teach/turn', async (req, res) => {
     try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
       const {
         mode,
         lesson,
-        history = [],
         teacherMessage = '',
         questionNumber = 0,
         attemptOnCurrentQuestion = 0,
-        coveredPoints = [],
-        pendingPoints = [],
-      } = req.body as {
+      } = body as {
         mode: 'start' | 'reply' | 'hint_request';
         lesson: LessonConfig;
-        history: ChatTurn[];
         teacherMessage?: string;
         questionNumber: number;
         attemptOnCurrentQuestion: number;
-        coveredPoints?: string[];
-        pendingPoints?: string[];
       };
+      const history: ChatTurn[] = Array.isArray(body.history) ? body.history : [];
+      const coveredPoints: string[] = Array.isArray(body.coveredPoints) ? body.coveredPoints : [];
+      const pendingPoints: string[] = Array.isArray(body.pendingPoints) ? body.pendingPoints : [];
 
       if (!lesson?.lessonText?.trim()) {
         res.status(400).json({ error: 'Lesson text is required to start teaching.' });
         return;
       }
 
-      const trimmedMsg = teacherMessage.trim();
+      const trimmedMsg = String(teacherMessage ?? '').trim();
       if (mode !== 'start' && trimmedMsg.toLowerCase() === 'report') {
         const result: TutorTurnResponse = {
           reply: "Okay! I'll put together a helpful report based on everything you taught me and the lesson text.",
@@ -305,12 +362,26 @@ async function startServer() {
         shouldGenerateReport: false,
       });
 
-      // Normalize bounds
+      // Normalize bounds and types
+      parsed.reply =
+        typeof parsed.reply === 'string' && parsed.reply.trim()
+          ? parsed.reply.trim()
+          : mode === 'start'
+            ? `Hi! I'm really excited to learn about ${lesson.topic} today. Could you explain it to me in your own words?`
+            : 'Thank you for explaining that! Can you tell me one more detail from our lesson?';
       parsed.questionNumber = Math.max(0, Math.min(5, Number(parsed.questionNumber) || 0));
       parsed.attemptOnCurrentQuestion = Math.max(
         0,
         Math.min(2, Number(parsed.attemptOnCurrentQuestion) || 0)
       );
+      parsed.coveredPoints = Array.isArray(parsed.coveredPoints)
+        ? parsed.coveredPoints.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        : coveredPoints;
+      parsed.pendingPoints = Array.isArray(parsed.pendingPoints)
+        ? parsed.pendingPoints.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        : pendingPoints;
+      parsed.notInLesson = Boolean(parsed.notInLesson);
+      parsed.notInLessonNote = typeof parsed.notInLessonNote === 'string' ? parsed.notInLessonNote : '';
       if (mode === 'start') {
         parsed.kind = 'opening';
         parsed.questionNumber = 0;
@@ -326,10 +397,9 @@ async function startServer() {
 
   app.post('/api/teach/report', async (req, res) => {
     try {
-      const { lesson, history = [] } = req.body as {
-        lesson: LessonConfig;
-        history: ChatTurn[];
-      };
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const { lesson } = body as { lesson: LessonConfig };
+      const history: ChatTurn[] = Array.isArray(body.history) ? body.history : [];
 
       if (!lesson?.lessonText?.trim()) {
         res.status(400).json({ error: 'Lesson text is required to generate a report.' });
@@ -413,6 +483,12 @@ async function startServer() {
       });
 
       report.score = Math.max(0, Math.min(10, Math.round(Number(report.score) || 0)));
+      report.explainedWell = Array.isArray(report.explainedWell) ? report.explainedWell : [];
+      report.wrongOrMissing = Array.isArray(report.wrongOrMissing) ? report.wrongOrMissing : [];
+      report.toRevise = Array.isArray(report.toRevise) ? report.toRevise : [];
+      report.outsideLessonNotes = Array.isArray(report.outsideLessonNotes)
+        ? report.outsideLessonNotes
+        : [];
       res.json(report);
     } catch (err) {
       const details = getApiErrorDetails(err);
@@ -422,16 +498,23 @@ async function startServer() {
 
   app.post('/api/transcribe-audio', async (req, res) => {
     try {
-      const { audioBase64, mimeType, language = 'English' } = req.body as {
-        audioBase64: string;
-        mimeType: string;
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const { audioBase64, mimeType, language = 'auto', translateTo = '' } = body as {
+        audioBase64?: string;
+        mimeType?: string;
         language?: string;
+        translateTo?: string;
       };
 
       if (!audioBase64 || !mimeType) {
         res.status(400).json({ error: 'Audio data and MIME type are required.' });
         return;
       }
+
+      const langHint =
+        !language || language.toLowerCase() === 'auto'
+          ? 'the language spoken in the audio (auto-detect)'
+          : language;
 
       const interaction = await audioAi.interactions.create({
         model: 'gemini-3.5-transcribe',
@@ -443,13 +526,27 @@ async function startServer() {
           },
           {
             type: 'text',
-            text: `Transcribe this spoken explanation accurately in ${language}. Return only the plain transcript text without timestamps or commentary.`,
+            text: `Transcribe this spoken explanation accurately in ${langHint}. Return only the plain transcript text without timestamps or commentary.`,
           },
         ],
         store: false,
       });
 
-      res.json({ transcript: (interaction.output_text || '').trim() });
+      const transcript = (interaction.output_text || '').trim();
+      let translatedText = '';
+      const cleanTarget = String(translateTo || '').trim();
+      if (transcript && cleanTarget && cleanTarget.toLowerCase() !== String(language || '').trim().toLowerCase()) {
+        const trInteraction = await ai.interactions.create({
+          model: 'gemini-helium',
+          input: `Translate this spoken transcript into ${cleanTarget}. Preserve meaning accurately and return only the translated text.\n\n"""\n${transcript}\n"""`,
+          system_instruction: 'You are an accurate multilingual translator for study transcripts. Preserve technical terms clearly.',
+          generation_config: { thinking_level: 'low' },
+          store: false,
+        });
+        translatedText = (trInteraction.output_text || '').trim();
+      }
+
+      res.json({ transcript, translatedText, language });
     } catch (err) {
       const details = getApiErrorDetails(err);
       res.status(details.status).json({ error: details.message });
@@ -458,17 +555,22 @@ async function startServer() {
 
   app.post('/api/tts', async (req, res) => {
     try {
-      const { text, language = 'English' } = req.body as {
-        text: string;
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const { text = '', language = 'English' } = body as {
+        text?: string;
         language?: string;
       };
 
-      if (!text?.trim()) {
+      if (typeof text !== 'string' || !text.trim()) {
         res.status(400).json({ error: 'Text is required for speech synthesis.' });
         return;
       }
 
       const langCodes = buildLanguageCode(language);
+      const speechEntry: { voice: string; language?: string } = { voice: 'Kore' };
+      if (langCodes[0]) {
+        speechEntry.language = langCodes[0];
+      }
       const interaction = await audioAi.interactions.create({
         model: 'gemini-3.8-flash-lite-tts',
         input: [
@@ -485,12 +587,7 @@ async function startServer() {
         ],
         response_format: { type: 'audio' },
         generation_config: {
-          speech_config: [
-            {
-              language: langCodes[0] || 'en-US',
-              voice: 'Kore',
-            },
-          ],
+          speech_config: [speechEntry],
         },
         store: false,
       });
@@ -502,6 +599,406 @@ async function startServer() {
       }
 
       res.json({ audioBase64: audio.data, mimeType: audio.mime_type || 'audio/wav' });
+    } catch (err) {
+      const details = getApiErrorDetails(err);
+      res.status(details.status).json({ error: details.message });
+    }
+  });
+
+  // --- Additional AI Study Assistant Endpoints ---
+  app.post('/api/ai/generate-lesson', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const {
+        studentClass = '8',
+        subject = 'Science',
+        topic = '',
+        language = 'English',
+      } = body as {
+        studentClass?: string;
+        subject?: string;
+        topic?: string;
+        language?: string;
+      };
+
+      const cleanTopic = String(topic ?? '').trim();
+      if (!cleanTopic) {
+        res.status(400).json({ error: 'Enter a topic name first so AI can write the lesson.' });
+        return;
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: `Write a clear, accurate textbook-style lesson passage about "${cleanTopic}" for Class ${studentClass || '8'} ${subject || 'Science'} in ${language || 'English'}. Write 3 to 4 short, easy-to-read paragraphs (around 180 to 250 words total). Include key terms, one simple concrete example or equation if relevant, and plain prose only (no markdown headers, no bullet lists, no bold asterisks).`,
+        system_instruction:
+          'You write clear, age-appropriate school textbook lessons suitable for a Teach It Back study session. Stick to standard curriculum facts and plain readable paragraphs.',
+        generation_config: { thinking_level: 'low' },
+        store: false,
+      });
+
+      const lessonText = (interaction.output_text || '').trim();
+      if (!lessonText) {
+        res.status(502).json({ error: 'No lesson text was generated. Please try again.' });
+        return;
+      }
+      res.json({ lessonText });
+    } catch (err) {
+      const details = getApiErrorDetails(err);
+      res.status(details.status).json({ error: details.message });
+    }
+  });
+
+  app.post('/api/ai/extract-lesson', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const {
+        imageBase64 = '',
+        mimeType = 'image/jpeg',
+        language = 'English',
+      } = body as {
+        imageBase64?: string;
+        mimeType?: string;
+        language?: string;
+      };
+
+      if (!imageBase64 || !mimeType) {
+        res.status(400).json({ error: 'An image file is required to extract lesson text.' });
+        return;
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: [
+          {
+            type: 'image',
+            mime_type: mimeType,
+            data: imageBase64,
+          },
+          {
+            type: 'text',
+            text: `Read this textbook page or study note image and extract the main lesson text accurately in ${language || 'English'}. Return a clean plain-text lesson passage without markdown formatting, plus your best guess for the topic and subject.`,
+          },
+        ],
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              topic: { type: 'string' },
+              subject: { type: 'string' },
+              lessonText: { type: 'string' },
+            },
+            required: ['topic', 'subject', 'lessonText'],
+          },
+        },
+      });
+
+      const parsed = parseJsonSafe<{ topic: string; subject: string; lessonText: string }>(
+        interaction.output_text,
+        { topic: '', subject: '', lessonText: '' }
+      );
+      const cleanLessonText = String(parsed.lessonText ?? '').trim();
+      if (!cleanLessonText) {
+        res.status(422).json({ error: 'Could not read clear text from that image. Try a brighter, closer photo.' });
+        return;
+      }
+      res.json({
+        topic: String(parsed.topic ?? '').trim(),
+        subject: String(parsed.subject ?? '').trim(),
+        lessonText: cleanLessonText,
+      });
+    } catch (err) {
+      const details = getApiErrorDetails(err);
+      res.status(details.status).json({ error: details.message });
+    }
+  });
+
+  app.post('/api/ai/study-kit', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const { lesson } = body as { lesson?: LessonConfig };
+      if (!lesson?.lessonText?.trim()) {
+        res.status(400).json({ error: 'Lesson text is required to build a study kit.' });
+        return;
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: `Build a compact study kit STRICTLY from the LESSON TEXT below in ${lesson.language || 'English'}. Do not invent facts outside the lesson text.
+
+Topic: ${lesson.topic || 'Study Topic'} (Class ${lesson.studentClass || '8'} ${lesson.subject || ''})
+LESSON TEXT:
+"""
+${lesson.lessonText.slice(0, 12000)}
+"""
+
+Return:
+- summary: 4 concise takeaway sentences covering the main facts.
+- memoryHook: 1 short, clever, easy-to-remember analogy or mnemonic based on the text.
+- flashcards: 5 question-and-answer flashcards.
+- quiz: 4 multiple-choice questions, each with 4 options, correctIndex (0..3), and a brief explanation citing the lesson.`,
+        system_instruction:
+          'You create crisp, accurate study kits grounded strictly in the provided lesson text. Keep wording friendly, clear, and suited to the student class level.',
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              summary: { type: 'array', items: { type: 'string' } },
+              memoryHook: { type: 'string' },
+              flashcards: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    front: { type: 'string' },
+                    back: { type: 'string' },
+                  },
+                  required: ['front', 'back'],
+                },
+              },
+              quiz: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    question: { type: 'string' },
+                    options: { type: 'array', items: { type: 'string' } },
+                    correctIndex: { type: 'integer' },
+                    explanation: { type: 'string' },
+                  },
+                  required: ['question', 'options', 'correctIndex', 'explanation'],
+                },
+              },
+            },
+            required: ['summary', 'memoryHook', 'flashcards', 'quiz'],
+          },
+        },
+      });
+
+      const kit = parseJsonSafe<{
+        summary: string[];
+        memoryHook: string;
+        flashcards: Array<{ front: string; back: string }>;
+        quiz: Array<{
+          question: string;
+          options: string[];
+          correctIndex: number;
+          explanation: string;
+        }>;
+      }>(interaction.output_text, {
+        summary: [],
+        memoryHook: '',
+        flashcards: [],
+        quiz: [],
+      });
+
+      kit.summary = Array.isArray(kit.summary) ? kit.summary : [];
+      kit.flashcards = Array.isArray(kit.flashcards) ? kit.flashcards : [];
+      kit.quiz = (Array.isArray(kit.quiz) ? kit.quiz : [])
+        .map((q) => {
+          const options = Array.isArray(q.options) ? q.options.slice(0, 4) : [];
+          const maxIdx = Math.max(0, options.length - 1);
+          return {
+            ...q,
+            options,
+            correctIndex: Math.max(0, Math.min(maxIdx, Math.round(Number(q.correctIndex) || 0))),
+          };
+        })
+        .filter((q) => q.question && q.options.length >= 2);
+
+      res.json(kit);
+    } catch (err) {
+      const details = getApiErrorDetails(err);
+      res.status(details.status).json({ error: details.message });
+    }
+  });
+
+  app.post('/api/ai/coach', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const {
+        mode = 'study_plan',
+        lesson,
+        point = '',
+        historySummary = '',
+      } = body as {
+        mode?: 'weak_spot' | 'study_plan';
+        lesson?: LessonConfig;
+        point?: string;
+        historySummary?: string;
+      };
+
+      const prompt =
+        mode === 'weak_spot' && lesson?.lessonText
+          ? `Help a Class ${lesson.studentClass || '8'} student understand this concept they missed during "${lesson.topic}", using ONLY the LESSON TEXT below. Language: ${lesson.language || 'English'}.
+
+Missed concept: "${point}"
+LESSON TEXT:
+"""
+${lesson.lessonText.slice(0, 10000)}
+"""
+
+Return a short title, a clear 2-sentence explanation, 1 simple real-life analogy, and 2 quick self-check steps.`
+          : `You are a friendly AI Study Coach analyzing a student's real "Teach It Back" progress history below. Create a motivating, specific, realistic study plan for their next session.
+
+STUDENT HISTORY:
+${historySummary || 'No sessions yet.'}
+
+Return a short encouraging title, a concise 2-sentence overview of their pattern, 1 short memory/study habit analogy, and 3 concrete action steps mentioning specific topics/weak spots from the history.`;
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: prompt,
+        system_instruction:
+          'You are a warm, practical study coach. Be specific, concise, encouraging, and never invent facts not grounded in the provided lesson or history.',
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              title: { type: 'string' },
+              explanation: { type: 'string' },
+              analogy: { type: 'string' },
+              steps: { type: 'array', items: { type: 'string' } },
+            },
+            required: ['title', 'explanation', 'analogy', 'steps'],
+          },
+        },
+      });
+
+      const coach = parseJsonSafe<{
+        title: string;
+        explanation: string;
+        analogy: string;
+        steps: string[];
+      }>(interaction.output_text, {
+        title: 'Keep building your streak',
+        explanation: 'Review your missed concepts once, then explain the topic out loud again.',
+        analogy: 'Teaching a concept is like folding a map—each pass helps you remember the turns.',
+        steps: ['Re-read the lesson passage once.', 'Teach the topic in your own words.', 'Check your report for gaps.'],
+      });
+
+      coach.title = typeof coach.title === 'string' && coach.title.trim() ? coach.title : 'Keep building your streak';
+      coach.explanation = typeof coach.explanation === 'string' ? coach.explanation : '';
+      coach.analogy = typeof coach.analogy === 'string' ? coach.analogy : '';
+      coach.steps = Array.isArray(coach.steps)
+        ? coach.steps.filter((s): s is string => typeof s === 'string' && s.trim().length > 0)
+        : [];
+      res.json(coach);
+    } catch (err) {
+      const details = getApiErrorDetails(err);
+      res.status(details.status).json({ error: details.message });
+    }
+  });
+
+  // Multilingual Translation endpoint (single text or batch array)
+  app.post('/api/ai/translate', async (req, res) => {
+    try {
+      const body = req.body && typeof req.body === 'object' ? req.body : {};
+      const {
+        text,
+        items,
+        targetLanguage = 'English',
+        sourceLanguage = 'auto',
+      } = body as {
+        text?: string;
+        items?: string[];
+        targetLanguage?: string;
+        sourceLanguage?: string;
+      };
+
+      const target = String(targetLanguage || '').trim();
+      if (!target) {
+        res.status(400).json({ error: 'Target language is required.' });
+        return;
+      }
+
+      if (Array.isArray(items) && items.length > 0) {
+        const cleanItems = items.slice(0, 40).map((s) => String(s ?? '').slice(0, 4000));
+        const interaction = await ai.interactions.create({
+          model: 'gemini-helium',
+          input: `Translate every string in the JSON array below from ${sourceLanguage || 'auto-detected language'} into ${target}. Preserve exact array length (${cleanItems.length}), order, numbers, and scientific/lesson accuracy. Leave empty strings empty.\n\n${JSON.stringify(cleanItems)}`,
+          system_instruction:
+            'You are a precise multilingual educational translator. Support all world languages, scripts, and dialects naturally. Return valid JSON matching the schema.',
+          generation_config: { thinking_level: 'low' },
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                detectedLanguage: { type: 'string' },
+                translations: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['detectedLanguage', 'translations'],
+            },
+          },
+        });
+        const parsed = parseJsonSafe<{ detectedLanguage: string; translations: string[] }>(
+          interaction.output_text,
+          { detectedLanguage: '', translations: cleanItems }
+        );
+        const out = cleanItems.map((orig, i) =>
+          typeof parsed.translations?.[i] === 'string' ? parsed.translations[i] : orig
+        );
+        res.json({
+          detectedLanguage: String(parsed.detectedLanguage || '').trim(),
+          translations: out,
+        });
+        return;
+      }
+
+      const cleanText = String(text ?? '').trim();
+      if (!cleanText) {
+        res.status(400).json({ error: 'Text is required to translate.' });
+        return;
+      }
+
+      const interaction = await ai.interactions.create({
+        model: 'gemini-helium',
+        input: `Translate the following text from ${sourceLanguage || 'auto-detected language'} into ${target}. Preserve paragraph breaks, meaning, tone, and any equations or numbers accurately. Return natural wording in the target language's script.\n\n"""\n${cleanText.slice(0, 12000)}\n"""`,
+        system_instruction:
+          'You are an accurate multilingual translator for students and teachers. Support every world language, script, and regional variety naturally. Do not add commentary.',
+        generation_config: { thinking_level: 'low' },
+        store: false,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: {
+            type: 'object',
+            properties: {
+              detectedLanguage: { type: 'string' },
+              translatedText: { type: 'string' },
+            },
+            required: ['detectedLanguage', 'translatedText'],
+          },
+        },
+      });
+
+      const parsed = parseJsonSafe<{ detectedLanguage: string; translatedText: string }>(
+        interaction.output_text,
+        { detectedLanguage: '', translatedText: '' }
+      );
+      const translatedText = String(parsed.translatedText || '').trim();
+      if (!translatedText) {
+        res.status(502).json({ error: 'Translation returned empty text. Please try again.' });
+        return;
+      }
+      res.json({
+        detectedLanguage: String(parsed.detectedLanguage || '').trim(),
+        translatedText,
+      });
     } catch (err) {
       const details = getApiErrorDetails(err);
       res.status(details.status).json({ error: details.message });
@@ -526,14 +1023,45 @@ async function startServer() {
       }
     };
 
+    const closeAll = () => {
+      sessionClosed = true;
+      try {
+        liveSession?.close();
+      } catch {
+        // Ignore close errors
+      }
+      liveSession = null;
+    };
+
+    // Register close/error handlers BEFORE awaiting Gemini Live connection
+    // so early disconnects cannot leak an open upstream session.
+    clientWs.on('close', closeAll);
+    clientWs.on('error', closeAll);
+
+    clientWs.on('message', (raw) => {
+      if (!liveSession || sessionClosed) return;
+      try {
+        const msg = JSON.parse(raw.toString()) as { audio?: string; type?: string };
+        if (msg.type === 'stop') {
+          closeAll();
+          return;
+        }
+        if (msg.audio) {
+          liveSession.sendRealtimeInput({
+            audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
+          });
+        }
+      } catch {
+        // Ignore malformed frame
+      }
+    });
+
     try {
       liveSession = await liveAi.live.connect({
         model: 'gemini-3.5-transcribe-live',
         config: {
           responseModalities: [Modality.TEXT],
-          inputAudioTranscription: {
-            languageCodes,
-          },
+          inputAudioTranscription: languageCodes.length > 0 ? { languageCodes } : {},
         },
         callbacks: {
           onmessage: (message: LiveServerMessage) => {
@@ -556,6 +1084,10 @@ async function startServer() {
           },
         },
       });
+      if (sessionClosed || clientWs.readyState !== clientWs.OPEN) {
+        closeAll();
+        return;
+      }
       safeSend({ ready: true });
     } catch (err) {
       const details = getApiErrorDetails(err);
@@ -563,34 +1095,6 @@ async function startServer() {
       clientWs.close();
       return;
     }
-
-    clientWs.on('message', (raw) => {
-      if (!liveSession || sessionClosed) return;
-      try {
-        const msg = JSON.parse(raw.toString()) as { audio?: string; type?: string };
-        if (msg.type === 'stop') {
-          sessionClosed = true;
-          liveSession.close();
-          return;
-        }
-        if (msg.audio) {
-          liveSession.sendRealtimeInput({
-            audio: { data: msg.audio, mimeType: 'audio/pcm;rate=16000' },
-          });
-        }
-      } catch {
-        // Ignore malformed frame
-      }
-    });
-
-    clientWs.on('close', () => {
-      sessionClosed = true;
-      try {
-        liveSession?.close();
-      } catch {
-        // Ignore close errors
-      }
-    });
   });
 
   if (isProduction) {

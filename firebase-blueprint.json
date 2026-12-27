@@ -208,6 +208,184 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Backend-managed account subscription record kept hidden from the client UI. Clients can only initialize the default free record and read their own status.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "enum": ["current"]
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "plan": {
+          "type": "string",
+          "enum": ["free", "pro", "team"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "trialing", "past_due", "canceled"]
+        },
+        "billingProvider": {
+          "type": "string",
+          "enum": ["none", "stripe", "manual"]
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "externalSubId": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 128
+        },
+        "renewsAtIso": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "plan",
+        "status",
+        "billingProvider",
+        "customerId",
+        "externalSubId",
+        "renewsAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DirectoryEntry": {
+      "title": "Directory Entry",
+      "description": "Public-to-signed-in-users minimal learner card containing only non-PII fields for finding friends by friend code.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "friendCode": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "studyTag": {
+          "type": "string",
+          "minLength": 0,
+          "maxLength": 60
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "friendCode", "studyTag", "createdAt", "updatedAt"]
+    },
+    "FriendRequest": {
+      "title": "Friend Request",
+      "description": "Friend connection request between two learners identified by sorted pair ID.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "toUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "fromName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "toName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fromCode": { "type": "string", "minLength": 0, "maxLength": 20 },
+        "toCode": { "type": "string", "minLength": 0, "maxLength": 20 },
+        "participants": { "type": "array" },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "fromUid",
+        "toUid",
+        "fromName",
+        "toName",
+        "fromCode",
+        "toCode",
+        "participants",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatRoom": {
+      "title": "Chat Room",
+      "description": "Study chat room representing either a 1-to-1 friend direct message or a multi-member study group.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["dm", "group"] },
+        "name": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "subject": { "type": "string", "minLength": 0, "maxLength": 60 },
+        "description": { "type": "string", "minLength": 0, "maxLength": 200 },
+        "memberIds": { "type": "array" },
+        "memberNames": { "type": "object" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "lastMessageText": { "type": "string", "minLength": 0, "maxLength": 240 },
+        "lastMessageBy": { "type": "string", "minLength": 0, "maxLength": 80 },
+        "lastMessageAtIso": { "type": "string", "minLength": 0, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "type",
+        "name",
+        "subject",
+        "description",
+        "memberIds",
+        "memberNames",
+        "createdBy",
+        "lastMessageText",
+        "lastMessageBy",
+        "lastMessageAtIso",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ChatMessageDoc": {
+      "title": "Chat Message",
+      "description": "Immutable study chat message inside a direct message or group room.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "roomId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "senderUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "senderName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "topicTag": { "type": "string", "minLength": 0, "maxLength": 120 },
+        "createdAtIso": { "type": "string", "minLength": 10, "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "roomId", "senderUid", "senderName", "text", "topicTag", "createdAtIso", "createdAt"]
     }
   },
   "firestore": {
@@ -222,6 +400,26 @@
     "/users/{userId}/lessons/{lessonId}": {
       "schema": { "$ref": "#/entities/SavedLesson" },
       "description": "Private saved textbook lessons library scoped to owner userId."
+    },
+    "/users/{userId}/subscription/{subId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Hidden private subscription status document scoped to owner userId. Client creation restricted strictly to default free plan; updates and deletes are server-only."
+    },
+    "/directory/{userId}": {
+      "schema": { "$ref": "#/entities/DirectoryEntry" },
+      "description": "Minimal non-PII friend-discovery cards queried strictly by exact friendCode."
+    },
+    "/friendRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/FriendRequest" },
+      "description": "Friend requests scoped strictly to the two participant UIDs."
+    },
+    "/chatRooms/{roomId}": {
+      "schema": { "$ref": "#/entities/ChatRoom" },
+      "description": "Direct message and study group rooms visible only to members in memberIds."
+    },
+    "/chatRooms/{roomId}/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessageDoc" },
+      "description": "Study discussion messages visible and writable only by room members."
     }
   }
 }

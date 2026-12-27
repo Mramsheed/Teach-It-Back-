@@ -11,6 +11,11 @@
 8. Completed `sessions` are immutable record snapshots (create / read / delete only; no tampering with historical scores).
 9. Anonymous/guest auth and email/password auth are intentionally enabled per user request ("all kinds of cloud signin"), with strict UID path isolation so no user can ever access another user's records.
 
+10. Hidden subscription records (`users/{userId}/subscription/current`) allow owner read and default `free`/`active`/`none` initialization only; clients can never list, update, delete, or inject non-free plans or billing IDs.
+
+11. Friend discovery uses minimal non-PII `/directory/{userId}` cards (no email) with bounded queries (`limit <= 5`).
+12. Friend requests and chat rooms are strictly participant/member-scoped; non-members cannot read rooms, list messages, or join uninvited.
+
 ## 2. The "Dirty Dozen" Attack Payloads (All Must Return PERMISSION_DENIED)
 1. **Cross-user profile read**: User B attempts `GET /users/userA`.
 2. **Cross-user session spoof**: User B attempts `CREATE /users/userA/sessions/s1` with `userId: "userA"`.
@@ -24,3 +29,6 @@
 10. **Unbounded array flooding**: User A attempts `CREATE /users/userA/sessions/s1` with 100 items in `coveredPoints`.
 11. **Oversized lesson text**: User A attempts `CREATE /users/userA/lessons/l1` with a 50,000-character `lessonText`.
 12. **Blanket list scraping**: User B attempts `LIST /users/userA/sessions` without owning `userA`.
+13. **Client subscription self-upgrade**: User A attempts `CREATE` with `plan: "pro"` or `UPDATE /users/userA/subscription/current` changing `plan` or `billingProvider`.
+14. **Directory scraping**: Signed-in user attempts `LIST /directory` with `limit > 5` or reads another user's email (not present in `/directory`).
+15. **Chat eavesdropping / injection**: Non-member User C attempts `GET /chatRooms/roomAB` or `CREATE /chatRooms/roomAB/messages/m1`.

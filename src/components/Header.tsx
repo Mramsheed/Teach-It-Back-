@@ -8,6 +8,7 @@ interface HeaderProps {
   hasReport: boolean;
   user: User | null;
   historyCount: number;
+  pendingRequestsCount?: number;
   onNavigate: (view: AppView) => void;
   onOpenAuth: () => void;
   onNewSession: () => void;
@@ -19,6 +20,7 @@ export function Header({
   hasReport,
   user,
   historyCount,
+  pendingRequestsCount = 0,
   onNavigate,
   onOpenAuth,
   onNewSession,
@@ -26,6 +28,10 @@ export function Header({
   const navItems: Array<{ id: AppView; label: string; disabled?: boolean }> = [
     { id: 'session', label: 'Session', disabled: !hasSession },
     { id: 'setup', label: 'Lesson' },
+    {
+      id: 'chat',
+      label: pendingRequestsCount > 0 ? `Chat (${pendingRequestsCount})` : 'Chat',
+    },
     {
       id: 'history',
       label: historyCount > 0 ? `Progress (${historyCount})` : 'Progress',
@@ -67,7 +73,7 @@ export function Header({
                 {isActive && (
                   <span
                     aria-hidden="true"
-                    className="absolute inset-x-0 -bottom-[19px] h-0.5 bg-emerald-700"
+                    className="absolute inset-x-0 -bottom-[16px] h-0.5 bg-emerald-700"
                   />
                 )}
               </button>

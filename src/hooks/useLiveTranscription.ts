@@ -166,6 +166,13 @@ export function useLiveTranscription({
 
       // Setup 16kHz PCM audio streaming
       const audioCtx = new AudioContext({ sampleRate: 16000 });
+      if (audioCtx.state === 'suspended') {
+        await audioCtx.resume().catch(() => {});
+      }
+      if (isStoppingRef.current) {
+        audioCtx.close().catch(() => {});
+        return;
+      }
       audioCtxRef.current = audioCtx;
       const source = audioCtx.createMediaStreamSource(stream);
       sourceRef.current = source;
@@ -176,6 +183,7 @@ export function useLiveTranscription({
       processor.connect(audioCtx.destination);
 
       processor.onaudioprocess = (e) => {
+        if (isStoppingRef.current) return;
         const channel = e.inputBuffer.getChannelData(0);
 
         // Compute real RMS level for microphone visual indicator
