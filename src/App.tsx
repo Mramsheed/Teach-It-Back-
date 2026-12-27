@@ -21,6 +21,7 @@ import { ChatView } from './components/ChatView';
 import { AuthModal } from './components/AuthModal';
 import { StudyKitModal } from './components/StudyKitModal';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { OfflineIndicator } from './components/OfflineIndicator';
 import { auth, testConnection } from './lib/firebase';
 import { subscribeFriendRequests } from './lib/socialChat';
 import { translateText } from './lib/translate';
@@ -1220,6 +1221,8 @@ function AppContent() {
         onClose={() => setStudyKitOpen(false)}
         onRegenerate={() => handleGenerateStudyKit(true)}
       />
+
+      <OfflineIndicator />
 
       {toast && (
         <div

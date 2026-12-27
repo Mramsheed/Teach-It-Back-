@@ -1,0 +1,19 @@
+{
+  "appId": "com.teachitback.app",
+  "appName": "Teach It Back",
+  "webDir": "dist",
+  "server": {
+    "url": "https://ais-pre-xqmfovabktxtxtlutwpxvr-1051408390781.asia-southeast1.run.app",
+    "cleartext": false,
+    "allowNavigation": [
+      "*.run.app",
+      "*.firebaseapp.com",
+      "*.googleapis.com",
+      "accounts.google.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#047857"
+  }
+}

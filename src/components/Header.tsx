@@ -1,6 +1,7 @@
 import { User } from 'firebase/auth';
 import { Cloud } from 'lucide-react';
 import { AppView } from '../types';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface HeaderProps {
   view: AppView;
@@ -82,6 +83,7 @@ export function Header({
         </nav>
 
         <div className="flex items-center gap-2.5 shrink-0">
+          <PWAInstallButton />
           <button
             type="button"
             onClick={onOpenAuth}
