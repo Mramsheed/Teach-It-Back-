@@ -25,6 +25,7 @@ import { OfflineIndicator } from './components/OfflineIndicator';
 import { auth, testConnection } from './lib/firebase';
 import { subscribeFriendRequests } from './lib/socialChat';
 import { translateText } from './lib/translate';
+import { apiUrl, readApiJson } from './lib/api';
 import {
   deleteCloudLesson,
   deleteCloudSession,
@@ -508,7 +509,7 @@ function AppContent() {
       setIsGeneratingReport(true);
       setError(null);
       try {
-        const res = await fetch('/api/teach/report', {
+        const res = await fetch(apiUrl('/api/teach/report'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -520,7 +521,10 @@ function AppContent() {
             })),
           }),
         });
-        const data = (await res.json()) as TeachingReport & { error?: string };
+        const data = await readApiJson<TeachingReport & { error?: string }>(
+          res,
+          'Could not generate your report.'
+        );
         if (!res.ok) {
           throw new Error(data.error || 'Could not generate your report.');
         }
@@ -594,7 +598,7 @@ function AppContent() {
       sessionStartMsRef.current = Date.now();
 
       try {
-        const res = await fetch('/api/teach/turn', {
+        const res = await fetch(apiUrl('/api/teach/turn'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -605,7 +609,10 @@ function AppContent() {
             attemptOnCurrentQuestion: 0,
           }),
         });
-        const data = (await res.json()) as TutorTurnResponse & { error?: string };
+        const data = await readApiJson<TutorTurnResponse & { error?: string }>(
+          res,
+          'Could not start teaching session.'
+        );
         if (!res.ok) {
           throw new Error(data.error || 'Could not start teaching session.');
         }
@@ -665,7 +672,7 @@ function AppContent() {
 
       setIsThinking(true);
       try {
-        const res = await fetch('/api/teach/turn', {
+        const res = await fetch(apiUrl('/api/teach/turn'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -683,7 +690,10 @@ function AppContent() {
             pendingPoints,
           }),
         });
-        const data = (await res.json()) as TutorTurnResponse & { error?: string };
+        const data = await readApiJson<TutorTurnResponse & { error?: string }>(
+          res,
+          'Could not reach Maya. Please try again.'
+        );
         if (!res.ok) {
           throw new Error(data.error || 'Could not reach Maya. Please try again.');
         }
@@ -749,7 +759,7 @@ function AppContent() {
       setLoadingAudioId(msg.id);
       setError(null);
       try {
-        const res = await fetch('/api/tts', {
+        const res = await fetch(apiUrl('/api/tts'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -757,11 +767,11 @@ function AppContent() {
             language: lesson.language,
           }),
         });
-        const data = (await res.json()) as {
+        const data = await readApiJson<{
           audioBase64?: string;
           mimeType?: string;
           error?: string;
-        };
+        }>(res, 'Could not generate speech audio.');
         if (!res.ok || !data.audioBase64) {
           throw new Error(data.error || 'Could not generate speech audio.');
         }
@@ -795,7 +805,7 @@ function AppContent() {
     async (file: File): Promise<string> => {
       const audioBase64 = await fileToBase64(file);
       const mimeType = file.type || 'audio/mp3';
-      const res = await fetch('/api/transcribe-audio', {
+      const res = await fetch(apiUrl('/api/transcribe-audio'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -804,7 +814,10 @@ function AppContent() {
           language: lesson.language,
         }),
       });
-      const data = (await res.json()) as { transcript?: string; error?: string };
+      const data = await readApiJson<{ transcript?: string; error?: string }>(
+        res,
+        'Audio transcription failed.'
+      );
       if (!res.ok) {
         throw new Error(data.error || 'Audio transcription failed.');
       }
@@ -821,7 +834,7 @@ function AppContent() {
     setError(null);
     setIsGeneratingLesson(true);
     try {
-      const res = await fetch('/api/ai/generate-lesson', {
+      const res = await fetch(apiUrl('/api/ai/generate-lesson'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -831,7 +844,10 @@ function AppContent() {
           language: lesson.language,
         }),
       });
-      const data = (await res.json()) as { lessonText?: string; error?: string };
+      const data = await readApiJson<{ lessonText?: string; error?: string }>(
+        res,
+        'Could not generate lesson text.'
+      );
       if (!res.ok || !data.lessonText) {
         throw new Error(data.error || 'Could not generate lesson text.');
       }
@@ -851,7 +867,7 @@ function AppContent() {
       setIsExtractingPhoto(true);
       try {
         const imageBase64 = await fileToBase64(file);
-        const res = await fetch('/api/ai/extract-lesson', {
+        const res = await fetch(apiUrl('/api/ai/extract-lesson'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -860,12 +876,12 @@ function AppContent() {
             language: lesson.language,
           }),
         });
-        const data = (await res.json()) as {
+        const data = await readApiJson<{
           topic?: string;
           subject?: string;
           lessonText?: string;
           error?: string;
-        };
+        }>(res, 'Could not read text from that image.');
         if (!res.ok || !data.lessonText) {
           throw new Error(data.error || 'Could not read text from that image.');
         }
@@ -916,12 +932,15 @@ function AppContent() {
       setStudyKitError(null);
       setIsLoadingStudyKit(true);
       try {
-        const res = await fetch('/api/ai/study-kit', {
+        const res = await fetch(apiUrl('/api/ai/study-kit'), {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ lesson }),
         });
-        const data = (await res.json()) as StudyKit & { error?: string };
+        const data = await readApiJson<StudyKit & { error?: string }>(
+          res,
+          'Could not build study kit.'
+        );
         if (!res.ok) {
           throw new Error(data.error || 'Could not build study kit.');
         }
@@ -937,7 +956,7 @@ function AppContent() {
 
   const handleExplainWeakSpot = useCallback(
     async (point: string): Promise<CoachNote> => {
-      const res = await fetch('/api/ai/coach', {
+      const res = await fetch(apiUrl('/api/ai/coach'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -946,7 +965,10 @@ function AppContent() {
           point,
         }),
       });
-      const data = (await res.json()) as CoachNote & { error?: string };
+      const data = await readApiJson<CoachNote & { error?: string }>(
+        res,
+        'Could not explain that concept.'
+      );
       if (!res.ok) {
         throw new Error(data.error || 'Could not explain that concept.');
       }
@@ -957,7 +979,7 @@ function AppContent() {
 
   const handleBuildStudyPlan = useCallback(
     async (historySummary: string): Promise<CoachNote> => {
-      const res = await fetch('/api/ai/coach', {
+      const res = await fetch(apiUrl('/api/ai/coach'), {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -965,7 +987,10 @@ function AppContent() {
           historySummary,
         }),
       });
-      const data = (await res.json()) as CoachNote & { error?: string };
+      const data = await readApiJson<CoachNote & { error?: string }>(
+        res,
+        'Could not build study plan.'
+      );
       if (!res.ok) {
         throw new Error(data.error || 'Could not build study plan.');
       }

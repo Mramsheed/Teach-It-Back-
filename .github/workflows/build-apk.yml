@@ -58,29 +58,21 @@ jobs:
         run: npm install --legacy-peer-deps
 
       - name: Build web assets
-        run: npm run build
-
-      - name: Install Capacitor Android tooling
-        run: npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
-
-      - name: Configure APK server URL (if overridden)
         env:
           INPUT_URL: ${{ github.event.inputs.server_url }}
           VAR_URL: ${{ vars.CAPACITOR_SERVER_URL }}
         run: |
-          node -e '
-            const fs = require("fs");
-            const url = (process.env.INPUT_URL || process.env.VAR_URL || "").trim();
-            if (url) {
-              const cfg = JSON.parse(fs.readFileSync("capacitor.config.json", "utf8"));
-              cfg.server = cfg.server || {};
-              cfg.server.url = url;
-              fs.writeFileSync("capacitor.config.json", JSON.stringify(cfg, null, 2) + "\n");
-              console.log("Using server URL:", url);
-            } else {
-              console.log("Using default server URL from capacitor.config.json");
-            }
-          '
+          API_BASE="$(echo "${INPUT_URL:-$VAR_URL}" | xargs)"
+          if [ -n "$API_BASE" ]; then
+            echo "Building web assets with VITE_API_BASE_URL=$API_BASE"
+            VITE_API_BASE_URL="$API_BASE" npm run build
+          else
+            echo "Building standalone web assets (set repo variable CAPACITOR_SERVER_URL to enable AI/voice/translation in the APK)"
+            npm run build
+          fi
+
+      - name: Install Capacitor Android tooling
+        run: npm install --no-save --legacy-peer-deps @capacitor/core @capacitor/cli @capacitor/android
 
       - name: Generate Android project and sync
         run: |

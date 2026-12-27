@@ -1,3 +1,5 @@
+import { apiUrl, readApiJson } from './api';
+
 export interface TranslationResult {
   translatedText: string;
   detectedLanguage: string;
@@ -13,12 +15,15 @@ export async function translateText(
   targetLanguage: string,
   sourceLanguage = 'auto'
 ): Promise<TranslationResult> {
-  const res = await fetch('/api/ai/translate', {
+  const res = await fetch(apiUrl('/api/ai/translate'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, targetLanguage, sourceLanguage }),
   });
-  const data = (await res.json()) as Partial<TranslationResult> & { error?: string };
+  const data = await readApiJson<Partial<TranslationResult> & { error?: string }>(
+    res,
+    'Could not translate this text.'
+  );
   if (!res.ok || !data.translatedText) {
     throw new Error(data.error || 'Could not translate this text.');
   }
@@ -33,12 +38,15 @@ export async function translateBatch(
   targetLanguage: string,
   sourceLanguage = 'auto'
 ): Promise<BatchTranslationResult> {
-  const res = await fetch('/api/ai/translate', {
+  const res = await fetch(apiUrl('/api/ai/translate'), {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ items, targetLanguage, sourceLanguage }),
   });
-  const data = (await res.json()) as Partial<BatchTranslationResult> & { error?: string };
+  const data = await readApiJson<Partial<BatchTranslationResult> & { error?: string }>(
+    res,
+    'Could not translate these items.'
+  );
   if (!res.ok || !Array.isArray(data.translations)) {
     throw new Error(data.error || 'Could not translate these items.');
   }

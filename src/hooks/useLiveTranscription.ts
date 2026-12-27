@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { liveTranscribeWsUrl } from '../lib/api';
 
 interface UseLiveTranscriptionOptions {
   language: string;
@@ -110,10 +111,7 @@ export function useLiveTranscription({
 
       streamRef.current = stream;
 
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const wsUrl = `${protocol}//${window.location.host}/live-transcribe?language=${encodeURIComponent(
-        language || 'English'
-      )}`;
+      const wsUrl = liveTranscribeWsUrl(language || 'English');
       const ws = new WebSocket(wsUrl);
       wsRef.current = ws;
 
